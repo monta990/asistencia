@@ -1,0 +1,14 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.resolve(__dirname, '..');
+const bootstrap = fs.readFileSync(path.join(root, 'bootstrap.php'), 'utf8');
+const installer = fs.readFileSync(path.join(root, 'install.php'), 'utf8');
+const appConfig = fs.readFileSync(path.join(root, 'config/app.php'), 'utf8');
+assert(bootstrap.includes("Config::set('php_timezone', date_default_timezone_get())"), 'bootstrap must capture PHP timezone before an app override');
+assert(bootstrap.includes("$settings->get('system', [])") && bootstrap.includes('TimezoneSettings::apply($timezoneSelection)'), 'bootstrap must apply persisted timezone preference');
+assert(!bootstrap.includes("date_default_timezone_set((string) Config::get('timezone'"), 'bootstrap must not hard-code the old config timezone');
+assert(!installer.includes("date_default_timezone_set((string) Config::get('timezone'"), 'installer must respect PHP timezone');
+assert(!appConfig.includes("'timezone' => 'America/Mexico_City'"), 'base config must not override php.ini timezone');
+console.log('timezone-settings-bootstrap-smoke: OK');

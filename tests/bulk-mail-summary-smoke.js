@@ -5,8 +5,8 @@ const root = path.resolve(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
 const version = read('src/Core/Version.php');
-assert.match(version, /VERSION\s*=\s*'1\.2\.31'/);
-assert.match(version, /SCHEMA_TARGET\s*=\s*6/);
+assert.match(version, /VERSION\s*=\s*'1\.2\.59'/);
+assert.match(version, /SCHEMA_TARGET\s*=\s*9/);
 
 const migration = read('database/migrations/006_bulk_mail_batches.php');
 assert.match(migration, /CREATE TABLE bulk_mail_batches/);
@@ -49,4 +49,4 @@ const theme = read('assets/theme.css');
 assert.match(theme, /:root\[data-theme="light"\] \.btn-quiet/);
 assert.match(theme, /background: #E2E9F1/);
 assert.match(theme, /background: #D3DEE9/);
-console.log('Bulk-mail receipt, account email, schema 6 and light-theme contrast smoke: OK');
+console.log('Bulk-mail receipt, account email, schema 9 and light-theme contrast smoke: OK');

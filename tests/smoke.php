@@ -54,8 +54,12 @@ try {
     $pdo->exec('PRAGMA foreign_keys = ON');
     $migrator = new MigrationManager($pdo, $root . '/database/migrations');
     $firstMigration = $migrator->migrate();
-    $assert($migrator->currentVersion() === 6, 'las migraciones establecen el esquema 6');
-    $assert($firstMigration['applied'] === [1, 2, 3, 4, 5, 6], 'las migraciones 001 a 006 se aplican en orden');
+    $assert($migrator->currentVersion() === 9, 'las migraciones establecen el esquema 9');
+    $assert($firstMigration['applied'] === [1, 2, 3, 4, 5, 6, 7, 8, 9], 'las migraciones 001 a 009 se aplican en orden');
+    $weekTable = $pdo->query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'report_run_weeks'")->fetchColumn();
+    $assert($weekTable === 'report_run_weeks', 'la migración 009 crea el índice relacional de semanas ISO');
+    $batchIndex = $pdo->query("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_bulk_mail_batches_run_activity'")->fetchColumn();
+    $assert($batchIndex === 'idx_bulk_mail_batches_run_activity', 'la migración 009 crea el índice para revisar lotes activos antes de eliminar');
     $assert($migrator->migrate()['applied'] === [], 'migrar dos veces no repite cambios');
 
     $userRepository = new UserRepository($pdo);
@@ -150,7 +154,7 @@ try {
 
     // El historial debe permitir enviar por primera vez y reenviar archivos ya enviados.
     $mailTestFile = $result['files'][0];
-    $mailTestRunId = 'smoke-mail-run';
+    $mailTestRunId = str_repeat('a', 32);
     $reportRepository = new ReportRepository($pdo);
     $reportRepository->createRun([
         'id' => $mailTestRunId,
@@ -159,6 +163,7 @@ try {
         'archive_path' => 'run-one/' . $result['zip_name'],
         'week' => implode(', ', $result['weeks']),
         'year' => $result['iso_year'],
+        'week_keys' => $result['week_keys'],
         'start_date' => $result['start_date'],
         'end_date' => $result['end_date'],
         'status' => 'completed',
@@ -172,6 +177,21 @@ try {
         'recipients' => ['test@example.com'],
         'delivery_status' => 'not_requested',
     ]]);
+    $storedWeekKeys = $pdo->prepare('SELECT iso_year, week FROM report_run_weeks WHERE run_id = :run_id');
+    $storedWeekKeys->execute(['run_id' => $mailTestRunId]);
+    $assert($storedWeekKeys->fetchAll(PDO::FETCH_ASSOC) === [['iso_year' => '2026', 'week' => '44']], 'el registro guarda la clave ISO normalizada del periodo');
+    $duplicateRunRejected = false;
+    try {
+        $reportRepository->createRun([
+            'id' => str_repeat('b', 32), 'original_filename' => 'duplicado.xlsx', 'archive_name' => 'duplicado.zip',
+            'archive_path' => 'duplicado/duplicado.zip', 'week' => '44', 'year' => '2026',
+            'week_keys' => $result['week_keys'], 'start_date' => $result['start_date'], 'end_date' => $result['end_date'],
+            'status' => 'completed', 'created_by' => (int) $admin['id'],
+        ], []);
+    } catch (RuntimeException) {
+        $duplicateRunRejected = true;
+    }
+    $assert($duplicateRunRejected && $reportRepository->findRun(str_repeat('b', 32)) === null, 'una segunda ejecución para la misma semana se rechaza sin crear filas');
     $mailHistoryFile = $reportRepository->departmentFiles($mailTestRunId)[0];
     $renamedSource = $reportRepository->renameRunOriginalFilename($mailTestRunId, 'Reporte semanal Nóminas');
     $assert($renamedSource === 'Reporte semanal Nóminas.xlsx', 'renombrar la ejecución conserva la extensión .xlsx');
@@ -188,6 +208,10 @@ try {
     $afterResend = $reportRepository->departmentFiles($mailTestRunId)[0];
     $assert($afterResend['delivery_status'] === 'failed' && (int) $afterResend['mail_attempt_count'] === 2, 'el reenvío registra un segundo intento sin borrar el primero');
     $assert(count($reportRepository->mailEvents($mailTestRunId)) === 2, 'la auditoría conserva ambos intentos de correo');
+    $reportRepository->updateDelivery($mailFileId, 'sent', '', ['sent' => ['manager@example.com'], 'failed' => []], null, 'responsible');
+    $afterResponsibleSend = $reportRepository->departmentFiles($mailTestRunId)[0];
+    $assert($afterResponsibleSend['delivery_status'] === 'failed' && (int) $afterResponsibleSend['mail_attempt_count'] === 2 && (int) $afterResponsibleSend['responsible_mail_attempt_count'] === 1, 'el envío al responsable conserva por separado el estado y contador general');
+    $assert(count($reportRepository->mailEvents($mailTestRunId)) === 3, 'la auditoría distingue el envío al responsable de los envíos generales');
 
     $oldOutputs = $reportRepository->replaceRunOutputs($mailTestRunId, [
         'archive_name' => 'Semana44_Regenerado.zip',
@@ -223,15 +247,51 @@ try {
     $assert(count($oldOutputs['department_paths']) === 1 && $oldOutputs['department_paths'][0] === $mailTestFile['relative_path'], 'la regeneración devuelve las rutas Excel anteriores');
     $assert(count($regeneratedFiles) === 2 && is_array($regeneratedFirst), 'la regeneración reemplaza y amplía el conjunto de Excel del historial');
     $assert($regeneratedFirst['file_path'] === 'run-one/regen/Semana44_PRUEBA_UNO.xlsx' && $regeneratedFirst['delivery_status'] === 'not_requested', 'el Excel actualizado queda activo y pendiente de nuevo envío');
-    $assert((int) $regeneratedFirst['mail_attempt_count'] === 2 && count($reportRepository->mailEvents($mailTestRunId)) === 2, 'la regeneración conserva los IDs y la auditoría de correos anteriores');
+    $assert((int) $regeneratedFirst['output_revision'] === 2 && (int) $regeneratedFirst['mail_attempt_count'] === 0 && (int) $regeneratedFirst['responsible_mail_attempt_count'] === 0, 'la regeneración inicia una revisión nueva sin intentos heredados');
+    $preservedEvents = $reportRepository->mailEvents($mailTestRunId);
+    $assert(count($preservedEvents) === 3 && count(array_filter($preservedEvents, static fn (array $event): bool => (int) $event['current_output_revision'] === 1)) === 3, 'la regeneración conserva la auditoría anterior e identifica su revisión');
     $assert(is_array($regeneratedRun) && $regeneratedRun['archive_name'] === 'Semana44_Regenerado.zip' && (int) $regeneratedRun['departments_count'] === 2, 'la regeneración actualiza el ZIP y el resumen de la ejecución');
 
     // El comprobante masivo debe aislar los eventos del lote y cerrarse una sola vez.
     $bulkBatchId = $reportRepository->createBulkMailBatch($mailTestRunId, (int) $admin['id']);
-    $reportRepository->updateDelivery($mailFileId, 'sent', '', ['sent' => ['bulk@example.com'], 'failed' => []], $bulkBatchId);
+    $activeDeleteRejected = false;
+    try {
+        $reportRepository->deleteRun($mailTestRunId);
+    } catch (RuntimeException) {
+        $activeDeleteRejected = true;
+    }
+    $assert($activeDeleteRejected && $reportRepository->findRun($mailTestRunId) !== null, 'no se elimina una ejecución mientras su lote masivo sigue activo');
+    $reportRepository->updateDelivery(
+        $mailFileId,
+        'sent',
+        '',
+        ['sent' => ['bulk@example.com', 'manager@example.com'], 'failed' => []],
+        $bulkBatchId,
+        'department',
+        ['sent' => ['manager@example.com'], 'failed' => []]
+    );
     $secondRegeneratedFile = array_values(array_filter($regeneratedFiles, static fn (array $item): bool => (int) $item['department_id'] === $departmentTwoId))[0] ?? null;
     $assert(is_array($secondRegeneratedFile), 'la segunda salida regenerada está disponible para probar omisiones');
     $reportRepository->recordBulkSkip((int) $secondRegeneratedFile['id'], $mailTestRunId, $bulkBatchId, 'no_recipients', 'Sin correo configurado.');
+    $afterSkip = array_values(array_filter($reportRepository->departmentFiles($mailTestRunId), static fn (array $item): bool => (int) $item['id'] === $mailFileId))[0] ?? null;
+    $assert(
+        is_array($afterSkip)
+        && $afterSkip['delivery_status'] === 'sent'
+        && (int) $afterSkip['mail_attempt_count'] === 1
+        && (int) $afterSkip['responsible_mail_attempt_count'] === 1,
+        'una omisión documentada no sobrescribe el envío general ni duplica el contador del responsable'
+    );
+    $bulkResponsibleEvidence = array_values(array_filter(
+        $reportRepository->mailEvents($mailTestRunId),
+        static fn (array $event): bool => (string) ($event['batch_id'] ?? '') === $bulkBatchId
+            && (string) ($event['delivery_channel'] ?? '') === 'responsible'
+    ));
+    $assert(
+        count($bulkResponsibleEvidence) === 1
+        && $bulkResponsibleEvidence[0]['status'] === 'sent'
+        && json_decode((string) $bulkResponsibleEvidence[0]['recipients'], true)['sent'] === ['manager@example.com'],
+        'el lote conserva evidencia individual del responsable derivada del mismo resultado SMTP'
+    );
     $batch = $reportRepository->findBulkMailBatch($bulkBatchId, (int) $admin['id'], $mailTestRunId);
     $batchEvents = $reportRepository->bulkMailEvents($bulkBatchId);
     $assert(is_array($batch) && $batch['summary_status'] === 'pending', 'el lote queda vinculado a la cuenta y ejecución que lo iniciaron');
@@ -243,6 +303,26 @@ try {
     $reportRepository->updateBulkMailSummaryStatus($bulkBatchId, 'sent');
     $closedBatch = $reportRepository->findBulkMailBatch($bulkBatchId, (int) $admin['id'], $mailTestRunId);
     $assert(is_array($closedBatch) && $closedBatch['summary_status'] === 'sent' && $closedBatch['summary_sent_at'] !== null, 'el lote conserva el estado y la fecha del comprobante enviado');
+
+    // Una regeneración que elimina un departamento del XLSX no debe borrar su fila ni eventos.
+    $reportRepository->replaceRunOutputs($mailTestRunId, [
+        'archive_name' => 'Semana44_SoloUno.zip',
+        'archive_path' => 'run-one/regen/Semana44_SoloUno.zip',
+        'week' => '44', 'year' => '2026', 'start_date' => '2026-10-26', 'end_date' => '2026-11-01',
+    ], [[
+        'department_id' => $mailTestFile['department_id'],
+        'report_label' => $mailTestFile['report_label'],
+        'department_name' => $mailTestFile['department_name'],
+        'file_name' => 'Semana44_SOLO_UNO.xlsx',
+        'relative_path' => 'run-one/regen/Semana44_SOLO_UNO.xlsx',
+        'recipients' => ['test@example.com'],
+        'delivery_status' => 'not_requested',
+    ]]);
+    $currentOnly = $reportRepository->departmentFiles($mailTestRunId);
+    $removedOutput = $pdo->query("SELECT is_current FROM report_department_files WHERE id = " . (int) $secondRegeneratedFile['id'])->fetchColumn();
+    $assert(count($currentOnly) === 1 && (int) $removedOutput === 0, 'las filas fuera del XLSX regenerado se archivan y no aparecen como salidas vigentes');
+    $assert(count($reportRepository->mailEvents($mailTestRunId)) === 6, 'la auditoría general y del responsable permanece íntegra aunque un departamento desaparezca en una regeneración');
+    $assert($reportRepository->findDepartmentFileForDelivery((int) $secondRegeneratedFile['id']) === null, 'una salida de generación anterior no se puede reenviar');
 
     $zip = new ZipArchive();
     $assert($zip->open($result['zip_path']) === true, 'el ZIP abre correctamente');
@@ -300,6 +380,29 @@ try {
     $thirdSharedStrings = (string) $thirdArchive->getFromName('xl/sharedStrings.xml');
     $assert(str_contains($thirdSharedStrings, 'PERSONA_TRES') && !str_contains($thirdSharedStrings, 'PERSONA_UNO') && !str_contains($thirdSharedStrings, 'PERSONA_DOS'), 'el nuevo departamento contiene solo sus propios datos');
     $thirdArchive->close();
+
+    $deletedRun = $reportRepository->deleteRun($mailTestRunId);
+    $assert(is_array($deletedRun) && $reportRepository->findRun($mailTestRunId) === null, 'la eliminación permanente borra la ejecución completa');
+    $countFor = static function (PDO $pdo, string $table, string $runId): int {
+        if (!in_array($table, ['report_run_weeks', 'report_department_files', 'mail_events', 'bulk_mail_batches'], true)) {
+            throw new InvalidArgumentException('Tabla de prueba no permitida.');
+        }
+        $query = $pdo->prepare('SELECT COUNT(*) FROM ' . $table . ' WHERE run_id = :run_id');
+        $query->execute(['run_id' => $runId]);
+        return (int) $query->fetchColumn();
+    };
+    foreach (['report_run_weeks', 'report_department_files', 'mail_events', 'bulk_mail_batches'] as $table) {
+        $assert($countFor($pdo, $table, $mailTestRunId) === 0, 'la eliminación en cascada limpia ' . $table);
+    }
+    $reprocessedRunId = str_repeat('c', 32);
+    $reportRepository->createRun([
+        'id' => $reprocessedRunId, 'original_filename' => 'reprocesado.xlsx', 'archive_name' => 'reprocesado.zip',
+        'archive_path' => 'reprocesado/reprocesado.zip', 'week' => '44', 'year' => '2026',
+        'week_keys' => $result['week_keys'], 'start_date' => $result['start_date'], 'end_date' => $result['end_date'],
+        'status' => 'completed', 'created_by' => (int) $admin['id'],
+    ], []);
+    $assert($reportRepository->findRun($reprocessedRunId) !== null, 'la semana queda disponible para procesarse otra vez después de eliminarla');
+    $reportRepository->deleteRun($reprocessedRunId);
 
     echo "OK: {$checks} comprobaciones pasaron.\n";
 } finally {

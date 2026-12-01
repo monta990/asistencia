@@ -7,8 +7,11 @@ const css = fs.readFileSync(path.join(root, 'assets/app.css'), 'utf8');
 const dashboard = fs.readFileSync(path.join(root, 'views/pages/dashboard.php'), 'utf8');
 const version = fs.readFileSync(path.join(root, 'src/Core/Version.php'), 'utf8');
 
-assert(version.includes("VERSION = '1.2.31'"), 'dashboard guidance release must bump the version');
+assert(version.includes("VERSION = '1.2.59'"), 'dashboard guidance release must bump the version');
 assert(dashboard.includes('dashboard-guide-panel'), 'dashboard must render the new guidance panel');
+assert(dashboard.includes('<div class="eyebrow">VISTA GENERAL</div><h2>Resumen general</h2>'), 'dashboard heading must match the Resumen navigation item');
+assert(dashboard.includes('Consulta los indicadores, el estado de la configuración y la actividad reciente de los reportes.'), 'dashboard introduction must describe summary content');
+assert(!dashboard.includes('CENTRO DE OPERACIÓN') && !dashboard.includes('Panel de control'), 'dashboard must not use an operations/control-panel heading');
 assert(dashboard.includes('Archivo de Excel requerido (.xlsx)'), 'dashboard must clearly state the accepted XLSX format');
 assert(dashboard.includes('calendario ISO'), 'dashboard must explain ISO week numbering');
 assert(dashboard.includes('empieza el lunes') && dashboard.includes('termina el domingo'), 'dashboard must explain the Monday-to-Sunday week');

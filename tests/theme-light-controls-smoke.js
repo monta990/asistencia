@@ -103,11 +103,11 @@ for (const className of [
   assert(markup.includes(className) || app.includes(`.${className}`), `control class was not found in views/styles: ${className}`);
 }
 
-assert.match(version, /VERSION\s*=\s*'1\.2\.31'/, 'application version must be 1.2.31');
+assert.match(version, /VERSION\s*=\s*'1\.2\.59'/, 'application version must be 1.2.59');
 for (const file of ['views/layout.php', 'login.php']) {
   const html = fs.readFileSync(path.join(root, file), 'utf8');
-  assert(html.includes('assets/theme.css?v=1.2.31'), `${file}: light/dark stylesheet cache key is stale`);
-  assert(html.includes('assets/app.css?v=1.2.31'), `${file}: application stylesheet cache key is stale`);
+  assert(html.includes('assets/theme.css?v=1.2.59'), `${file}: light/dark stylesheet cache key is stale`);
+  assert(html.includes('assets/app.css?v=1.2.59'), `${file}: application stylesheet cache key is stale`);
 }
 
 console.log('OK: all light-theme button/control families have visible fills, borders, hover/focus states; dark-theme rules remain isolated.');

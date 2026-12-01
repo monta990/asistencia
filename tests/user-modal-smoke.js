@@ -11,9 +11,9 @@ const css = read('assets/app.css');
 const version = read('src/Core/Version.php');
 const layout = read('views/layout.php');
 
-assert.match(version, /VERSION\s*=\s*'1\.2\.31'/, 'application version must be 1.2.31');
-assert.match(layout, /assets\/app\.js\?v=1\.2\.31/, 'app.js cache key must be bumped');
-assert.match(layout, /assets\/app\.css\?v=1\.2\.31/, 'app.css cache key must be bumped');
+assert.match(version, /VERSION\s*=\s*'1\.2\.59'/, 'application version must be 1.2.59');
+assert.match(layout, /assets\/app\.js\?v=1\.2\.59/, 'app.js cache key must be bumped');
+assert.match(layout, /assets\/app\.css\?v=1\.2\.59/, 'app.css cache key must be bumped');
 assert.match(view, /data-user-create aria-haspopup="dialog" aria-controls="user-modal"/, 'user creation must be launched from an accessible modal trigger');
 assert.match(view, /data-user-edit aria-haspopup="dialog" aria-controls="user-modal"/, 'user editing must be launched from accessible table-row modal actions');
 assert.match(view, /id="user-modal"[^>]*aria-hidden="true"/, 'user form must live in an initially hidden modal backdrop');

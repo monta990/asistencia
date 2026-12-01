@@ -32,5 +32,5 @@ assert(css.includes('login-policy-form .btn{grid-column:1/-1;justify-self:end'),
 assert(css.includes('max-width:360px') && css.includes('max-width:440px'), 'policy controls and helper text must have readable widths');
 assert(css.includes('login-policy-form{grid-template-columns:repeat(2,minmax(0,1fr))}'), 'policy form must collapse to two columns at tablet widths');
 assert(css.includes('login-policy-form{grid-template-columns:minmax(0,1fr)}'), 'policy form must collapse to one column on narrow screens');
-assert(version.includes("VERSION = '1.2.31'") && version.includes('SCHEMA_TARGET = 6'), 'release must be 1.2.31 without a schema bump');
+assert(version.includes("VERSION = '1.2.59'") && version.includes('SCHEMA_TARGET = 9'), 'release must be 1.2.59 with SQLite schema 9');
 console.log('OK: configurable global idle timeout, zero/no-expiry semantics, admin-only persistence and backward-compatible schema.');

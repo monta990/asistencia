@@ -9,7 +9,7 @@ const version = fs.readFileSync(path.join(root, 'src/Core/Version.php'), 'utf8')
 const pagesDir = path.join(root, 'views/pages');
 const pages = fs.readdirSync(pagesDir).filter((name) => name.endsWith('.php'));
 
-assert.match(version, /VERSION\s*=\s*'1\.2\.31'/, 'application version must be 1.2.31');
+assert.match(version, /VERSION\s*=\s*'1\.2\.59'/, 'application version must be 1.2.59');
 assert.match(layout, /<section class=\"page-content\">/, 'authenticated page wrapper must be shared');
 assert.doesNotMatch(layout, /page-content\?\s*<\?=|page-content-wide/, 'full-width behavior must not depend on the selected page');
 assert.match(fs.readFileSync(path.join(root, 'views/pages/departments.php'), 'utf8'), /department-list-panel-wide/, 'department catalog must use the available content width');
