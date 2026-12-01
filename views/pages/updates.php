@@ -18,15 +18,38 @@ $hasPendingMigrations = $migrationStatus['pending'] !== [];
 $systemStatusClass = $hasMigrationDrift ? 'status-danger' : ($hasPendingMigrations ? 'status-warning' : 'status-success');
 $systemStatusLabel = $hasMigrationDrift ? 'Revisión requerida' : ($hasPendingMigrations ? 'Actualización pendiente' : 'Sistema actualizado');
 $requiredExtensions = ['pdo_sqlite', 'zip', 'dom', 'openssl'];
+$formatMaintenanceBytes = static function (?int $bytes): string {
+    if ($bytes === null) {
+        return 'No disponible';
+    }
+    $units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+    $value = (float) max(0, $bytes);
+    $unit = 0;
+    while ($value >= 1024 && $unit < count($units) - 1) {
+        $value /= 1024;
+        $unit++;
+    }
+    return number_format($value, $unit === 0 ? 0 : 1, '.', ',') . ' ' . $units[$unit];
+};
+$optimizationMetricsAvailable = is_array($databaseOptimizationMetrics ?? null);
+$optimizationCanRun = $optimizationMetricsAvailable
+    && !empty($databaseOptimizationAllowed)
+    && !empty($databaseOptimizationMetrics['can_vacuum']);
 ?>
 <div class="updates-page">
   <div class="page-heading-row">
     <div>
-      <div class="eyebrow">MANTENIMIENTO Y RECUPERACIÓN</div>
-      <h2>Esquema, configuración y respaldos</h2>
-      <p class="muted">Consulta el estado de la aplicación, identifica dónde se guardan sus archivos y administra las copias de seguridad.</p>
+      <div class="eyebrow">GESTIÓN DEL SISTEMA</div>
+      <h2>Administración del sistema</h2>
+      <p class="muted">Administra las preferencias generales, el estado de la aplicación, las actualizaciones, el diagnóstico, los respaldos y la recuperación.</p>
     </div>
     <span class="status-pill <?= $systemStatusClass ?>"><?= Html::escape($systemStatusLabel) ?></span>
+  </div>
+
+  <?php require __DIR__ . '/system_settings.php'; ?>
+
+  <div class="system-section-heading maintenance-section-heading">
+    <div><div class="eyebrow">MANTENIMIENTO Y ACTUALIZACIONES</div><h3>Estado, respaldos y recuperación</h3><p class="muted">Consulta la versión, administra el esquema y protege los datos de la instalación.</p></div>
   </div>
 
   <div class="updates-grid">
@@ -114,6 +137,44 @@ $requiredExtensions = ['pdo_sqlite', 'zip', 'dom', 'openssl'];
       <small class="muted backup-footnote">El ZIP se descarga con fecha, hora e identificador. Incluye SQLite, app.key, datos privados, firma de correo, reportes permanentes y archivos de configuración como referencia; excluye sesiones, temporales y logs. La copia temporal del servidor se elimina al completar la descarga.</small>
     </section>
   </div>
+
+  <section class="panel database-optimization-panel">
+    <div class="panel-header">
+      <div><div class="eyebrow">MANTENIMIENTO DE DATOS</div><h3>Optimizar y compactar SQLite</h3></div>
+      <span class="status-pill status-info">Mantenimiento controlado</span>
+    </div>
+    <p class="muted database-optimization-intro">La compactación reconstruye el archivo SQLite para recuperar espacio que quedó libre después de actualizar o eliminar registros. No elimina ejecuciones, usuarios, departamentos ni historial.</p>
+
+    <?php if ($optimizationMetricsAvailable): ?>
+      <div class="technical-grid database-optimization-metrics">
+        <div><small>Tamaño de SQLite + WAL</small><strong><?= Html::escape($formatMaintenanceBytes((int) $databaseOptimizationMetrics['size_bytes'])) ?></strong></div>
+        <div><small>Páginas libres</small><strong><?= number_format((int) $databaseOptimizationMetrics['free_pages']) ?></strong></div>
+        <div><small>Espacio recuperable estimado</small><strong><?= Html::escape($formatMaintenanceBytes((int) $databaseOptimizationMetrics['reclaimable_bytes'])) ?></strong></div>
+        <div><small>Espacio libre en el volumen</small><strong><?= Html::escape($formatMaintenanceBytes($databaseOptimizationMetrics['disk_free_bytes'])) ?></strong></div>
+      </div>
+    <?php else: ?>
+      <div class="alert alert-warning"><?= Html::escape($databaseOptimizationMetricsError !== '' ? $databaseOptimizationMetricsError : 'No fue posible consultar el estado actual de SQLite.') ?></div>
+    <?php endif; ?>
+
+    <div class="info-note database-optimization-safety">
+      <strong>Cómo se protege la operación</strong>
+      <p>Antes de modificar SQLite se crea y conserva un respaldo ZIP completo. La aplicación entra en mantenimiento y espera a que terminen las solicitudes activas; también comprueba que no haya una migración en curso y que exista espacio temporal suficiente.</p>
+      <p>Después de compactar se ejecutan comprobaciones de integridad y se comparan los registros de todas las tablas. Si la base está ocupada, hay migraciones pendientes o falta espacio, la operación se cancela.</p>
+    </div>
+
+    <?php if (!$databaseOptimizationAllowed): ?>
+      <div class="alert alert-warning database-optimization-blocked">No se puede compactar mientras existan migraciones pendientes o inconsistencias del esquema. Resuelve primero el estado de la base de datos.</div>
+    <?php elseif ($optimizationMetricsAvailable && empty($databaseOptimizationMetrics['can_vacuum'])): ?>
+      <div class="alert alert-warning database-optimization-blocked">No hay espacio libre suficiente para compactar de forma conservadora. Se requiere aproximadamente <?= Html::escape($formatMaintenanceBytes((int) $databaseOptimizationMetrics['required_free_bytes'])) ?> libres en el volumen de SQLite.</div>
+    <?php endif; ?>
+
+    <form method="post" class="database-optimization-form" data-operation data-operation-title="Optimizando base de datos" data-operation-message="Se está creando un respaldo completo y compactando SQLite." data-operation-detail="La aplicación estará temporalmente en mantenimiento. No cierres ni actualices esta ventana hasta recibir el resultado." data-confirm-title="Optimizar y compactar SQLite" data-confirm-accept="Crear respaldo y optimizar" data-confirm-variant="danger" data-confirm="ZKTimeNet creará y conservará un respaldo ZIP completo antes de la operación. Después pondrá la aplicación en mantenimiento, ejecutará VACUUM y comprobará la integridad y los registros de las tablas. No elimina registros lógicos. La operación puede tardar según el tamaño de la base de datos. ¿Deseas continuar?">
+      <input type="hidden" name="_token" value="<?= Html::escape(Csrf::token()) ?>">
+      <input type="hidden" name="action" value="optimize_database">
+      <button type="submit" class="btn btn-primary" <?= $optimizationCanRun ? '' : 'disabled' ?>><?= Html::icon('database') ?> Crear respaldo y optimizar SQLite</button>
+      <small class="muted">El respaldo previo permanecerá en la carpeta de respaldos para que puedas recuperarlo si fuera necesario.</small>
+    </form>
+  </section>
 
   <div class="alert alert-warning backup-confidentiality"><strong>Protege el archivo ZIP.</strong> Contiene la base de datos, hashes de contraseñas y la llave que descifra el secreto SMTP. El ZIP no lleva contraseña propia; guárdalo en una ubicación cifrada y compártelo únicamente con personal autorizado.</div>
 

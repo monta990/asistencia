@@ -8,6 +8,7 @@ use ZkTimeNet\Core\MigrationManager;
 use ZkTimeNet\Core\MaintenanceGate;
 use ZkTimeNet\Core\InstallationState;
 use ZkTimeNet\Core\Session;
+use ZkTimeNet\Core\TimezoneSettings;
 use ZkTimeNet\Core\Version;
 use ZkTimeNet\Repositories\DepartmentRepository;
 use ZkTimeNet\Repositories\SettingsRepository;
@@ -37,7 +38,8 @@ if (!is_file($autoload)) {
 require_once $autoload;
 
 Config::load(require __DIR__ . '/config/app.php');
-date_default_timezone_set((string) Config::get('timezone', 'America/Mexico_City'));
+// Conserva el valor que PHP obtuvo de php.ini antes de aplicar una posible preferencia de la aplicación.
+Config::set('php_timezone', date_default_timezone_get());
 
 // La primera instalación y las bases anteriores a cuentas individuales pasan por el asistente.
 // La inspección no crea SQLite ni modifica datos: una instalación existente con esquema 3/4/5 continúa normal.
@@ -105,6 +107,13 @@ try {
         $departments->seedDefaults();
     }
     $settings = new SettingsRepository($pdo);
+    // Una selección administrativa puede reemplazar el default de PHP; sin preferencia, php.ini es la autoridad.
+    $systemSettings = $settings->get('system', []);
+    $systemSettings = is_array($systemSettings) ? $systemSettings : [];
+    $timezoneSelection = TimezoneSettings::normalize($systemSettings['timezone'] ?? TimezoneSettings::PHP_DEFAULT);
+    TimezoneSettings::apply($timezoneSelection);
+    Config::set('timezone_selection', $timezoneSelection);
+
     // La duración por inactividad se lee desde SQLite antes de iniciar la sesión PHP,
     // de modo que el cambio administrativo aplica a todas las peticiones siguientes.
     $securitySettings = $settings->get('security', []);

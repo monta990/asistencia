@@ -192,7 +192,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && $fatalMessage === null) 
         // La migración histórica 003 recibe el hash solamente en memoria durante esta petición.
         $config['admin_password_hash'] = $adminHash;
         Config::load($config);
-        date_default_timezone_set((string) Config::get('timezone', 'America/Mexico_City'));
+        // La instalación utiliza la zona horaria activa de PHP (php.ini).
         $pdo = Database::connection();
         $migrator = new MigrationManager($pdo, __DIR__ . '/database/migrations');
         $migrationStatus = $migrator->status();
@@ -377,10 +377,10 @@ $intro = $isLegacyUpgrade
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#006ECA"><meta name="robots" content="noindex,nofollow">
   <title>Instalación | Control de asistencia</title>
-  <link rel="stylesheet" href="assets/app.css?v=1.2.31">
-  <link rel="stylesheet" href="assets/theme.css?v=1.2.31">
-  <link rel="stylesheet" href="assets/install.css?v=1.2.31">
-  <script src="assets/theme.js?v=1.2.31"></script>
+  <link rel="stylesheet" href="assets/app.css?v=1.2.59">
+  <link rel="stylesheet" href="assets/theme.css?v=1.2.59">
+  <link rel="stylesheet" href="assets/install.css?v=1.2.59">
+  <script src="assets/theme.js?v=1.2.59"></script>
 </head>
 <body class="login-page install-page">
   <main class="install-shell">

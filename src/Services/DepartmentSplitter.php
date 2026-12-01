@@ -40,7 +40,115 @@ final class DepartmentSplitter
     public function __construct(private readonly DepartmentRepository $departments) {}
 
     /**
-     * @param array{created_by?:string,generated_on?:string,logo?:array{path:string,mime:string}|null} $presentation
+     * Valida los empleados del XLSX sin descubrir departamentos ni escribir datos.
+     * En TimeCardReport, Nombre aparece en A/D y el encabezado ID/Turno inicia la tabla;
+     * el número de empleado aparece en la columna A de cada fila fechada. También
+     * se acepta el formato heredado con pares IS/Nombre. Cada sección comienza con Departamento en A y su nombre en D.
+     *
+     * @return array{checked:int,unassigned:list<array{employee_number:string,name:string,row:int}>,week_keys:list<array{iso_year:string,week:string}>}
+     */
+    public function validateEmployeeDepartments(string $inputFile): array
+    {
+        if (!is_file($inputFile) || !is_readable($inputFile)) {
+            throw new \RuntimeException('No se encuentra el reporte o el servidor no puede leerlo.');
+        }
+        // No validar la extensión de esta ruta: para cargas HTTP, PHP entrega un archivo
+        // temporal con nombre aleatorio (por ejemplo, phpA81F.tmp), aunque el nombre
+        // original ya fue validado como .xlsx por el controlador. El formato real se
+        // comprueba abriendo el paquete OOXML y resolviendo workbook.xml/worksheet.
+        if (!class_exists(ZipArchive::class) || !class_exists(DOMDocument::class)) {
+            throw new \RuntimeException('PHP necesita las extensiones zip y dom para validar el XLSX.');
+        }
+
+        $source = new ZipArchive();
+        if ($source->open($inputFile, ZipArchive::RDONLY) !== true) {
+            throw new \RuntimeException('El archivo no es un paquete XLSX válido o está dañado.');
+        }
+        try {
+            $this->validateArchive($source);
+            $sheetPath = $this->resolveWorksheetPath($source);
+            $sheetXml = $source->getFromName($sheetPath);
+            if (!is_string($sheetXml) || $sheetXml === '') {
+                throw new \RuntimeException('No se pudo leer la hoja principal del reporte.');
+            }
+            $sheetDocument = self::loadXml($sheetXml, 'La hoja XLSX no contiene XML válido.');
+            $sharedItems = [];
+            $sharedStringsPath = $this->resolveSharedStringsPath($source);
+            if ($sharedStringsPath !== null) {
+                $sharedXml = $source->getFromName($sharedStringsPath);
+                if (is_string($sharedXml) && $sharedXml !== '') {
+                    $sharedDocument = self::loadXml($sharedXml, 'El catálogo de textos del XLSX no contiene XML válido.');
+                    $sharedItems = $this->readSharedStrings($sharedDocument);
+                }
+            }
+
+            $rows = $this->indexRows($this->sheetDataNode($sheetDocument));
+            $employeeRows = [];
+            $weekKeys = [];
+            $insideAttendanceTable = false;
+            foreach ($rows as $rowNumber => $rowNode) {
+                $label = self::normalize($this->cellText($rowNode, self::LABEL_COLUMN, $sharedItems));
+                $value = trim($this->cellText($rowNode, self::NAME_COLUMN, $sharedItems));
+
+                // Se admiten los formatos heredados con pares IS/Nombre y el formato actual
+                // TimeCardReport, donde Nombre aparece como encabezado y el número
+                // de empleado se repite en la columna A de las filas de asistencia.
+                if ($label === 'departamento' || $label === 'nombre' || $label === 'horas totales') {
+                    $insideAttendanceTable = false;
+                }
+                if (in_array($label, ['departamento', 'nombre', 'is', 'id', 'horas totales'], true)
+                    || str_starts_with($label, 'fecha / hora:')) {
+                    $employeeRows[] = [
+                        'label' => $label,
+                        'value' => $value,
+                        'row' => (int) $rowNumber,
+                    ];
+                }
+                if ($label === 'id' && self::normalize($value) === 'turno') {
+                    $insideAttendanceTable = true;
+                } elseif ($insideAttendanceTable
+                    && preg_match('/^\d+$/D', $label) === 1
+                    && trim($this->cellText($rowNode, 'C', $sharedItems)) !== '') {
+                    // La primera fila de asistencia aporta el número de empleado (ID); el validador
+                    // ignora las repeticiones del mismo ID en las fechas siguientes.
+                    $employeeRows[] = [
+                        'label' => $label,
+                        'value' => $value,
+                        'row' => (int) $rowNumber,
+                    ];
+                }
+
+                if ($label === 'departamento') {
+                    $dateRow = $rows[$rowNumber + 1] ?? null;
+                    if (!$dateRow instanceof DOMElement) {
+                        throw new \RuntimeException('No se encontró la fila de fechas para el departamento de la fila ' . $rowNumber . '.');
+                    }
+                    $startDate = $this->parseDate($this->cellText($dateRow, self::START_DATE_COLUMN, $sharedItems), $rowNumber + 1);
+                    $endDate = $this->parseDate($this->cellText($dateRow, self::END_DATE_COLUMN, $sharedItems), $rowNumber + 1);
+                    if ($endDate < $startDate) {
+                        throw new \RuntimeException('La fecha final es anterior a la inicial para el departamento de la fila ' . $rowNumber . '.');
+                    }
+                    if ($startDate->diff($endDate)->days > 370) {
+                        throw new \RuntimeException('El periodo del departamento en la fila ' . $rowNumber . ' supera el máximo permitido de 370 días.');
+                    }
+                    for ($date = $startDate; $date <= $endDate; $date = $date->modify('+1 day')) {
+                        $key = $date->format('o-W');
+                        $weekKeys[$key] = ['iso_year' => $date->format('o'), 'week' => $date->format('W')];
+                    }
+                }
+            }
+
+            $analysis = EmployeeDepartmentValidator::analyze($employeeRows);
+            $analysis['week_keys'] = array_values($weekKeys);
+            usort($analysis['week_keys'], static fn (array $a, array $b): int => [$a['iso_year'], $a['week']] <=> [$b['iso_year'], $b['week']]);
+            return $analysis;
+        } finally {
+            $source->close();
+        }
+    }
+
+    /**
+     * @param array{created_by?:string,generated_on?:string,logo?:array{path:string,mime:string}|null,calculate_late_early?:bool} $presentation
      * @return array{zip_path:string,zip_name:string,files:list<array>,weeks:list<string>,start_date:string,end_date:string,iso_year:string,logo_embedded_count:int,workspace:string}
      */
     public function split(string $inputFile, string $outputDirectory, array $presentation = []): array
@@ -49,13 +157,18 @@ final class DepartmentSplitter
             'created_by' => trim((string) ($presentation['created_by'] ?? '')),
             'generated_on' => trim((string) ($presentation['generated_on'] ?? date('d/m/Y'))),
             'logo' => is_array($presentation['logo'] ?? null) ? $presentation['logo'] : null,
+            // El servicio falla de forma segura: una llamada sin configuración no
+            // puede activar accidentalmente el cálculo. El controlador principal
+            // siempre envía el booleano explícito guardado por el Administrador.
+            'calculate_late_early' => ($presentation['calculate_late_early'] ?? false) === true,
         ];
         if (!is_file($inputFile) || !is_readable($inputFile)) {
             throw new \RuntimeException('No se encuentra el reporte o el servidor no puede leerlo.');
         }
-        if (strtolower(pathinfo($inputFile, PATHINFO_EXTENSION)) !== 'xlsx') {
-            throw new \RuntimeException('El reporte debe estar en formato XLSX.');
-        }
+        // No validar la extensión de esta ruta: para cargas HTTP, PHP entrega un archivo
+        // temporal con nombre aleatorio (por ejemplo, phpA81F.tmp), aunque el nombre
+        // original ya fue validado como .xlsx por el controlador. El formato real se
+        // comprueba abriendo el paquete OOXML y resolviendo workbook.xml/worksheet.
         if (!class_exists(ZipArchive::class) || !class_exists(DOMDocument::class)) {
             throw new \RuntimeException('PHP necesita las extensiones zip y dom para procesar archivos XLSX.');
         }
@@ -109,6 +222,7 @@ final class DepartmentSplitter
             $files = [];
             $logoEmbeddedCount = 0;
             $weeks = [];
+            $weekKeys = [];
             $startDates = [];
             $endDates = [];
 
@@ -122,6 +236,10 @@ final class DepartmentSplitter
                 $week = $block['start_date']->format('W');
                 $isoYear = $block['start_date']->format('o');
                 $weeks[$week] = true;
+                for ($periodDate = $block['start_date']; $periodDate <= $block['end_date']; $periodDate = $periodDate->modify('+1 day')) {
+                    $weekKey = $periodDate->format('o-W');
+                    $weekKeys[$weekKey] = ['iso_year' => $periodDate->format('o'), 'week' => $periodDate->format('W')];
+                }
                 $startDates[] = $block['start_date'];
                 $endDates[] = $block['end_date'];
 
@@ -135,6 +253,10 @@ final class DepartmentSplitter
                     'end_date' => $block['end_date']->format('d/m/Y'),
                     'created_by' => $presentation['created_by'],
                     'generated_on' => $presentation['generated_on'],
+                    // Transmitimos la preferencia global al generador de cada Excel.
+                    // Si se omite aquí, buildDepartmentParts() usa su fallback false
+                    // y la puntualidad nunca se calcula aunque el Administrador la active.
+                    'calculate_late_early' => $presentation['calculate_late_early'],
                 ];
                 [$departmentSheetXml, $departmentSharedXml, $departmentStylesXml] = $this->buildDepartmentParts(
                     $sheetXml,
@@ -206,6 +328,7 @@ final class DepartmentSplitter
                 'zip_name' => $zipName,
                 'files' => $files,
                 'weeks' => $weekList,
+                'week_keys' => array_values($weekKeys),
                 'start_date' => $startDates[0]->format('Y-m-d'),
                 'end_date' => $endDates[array_key_last($endDates)]->format('Y-m-d'),
                 'iso_year' => $startDates[0]->format('o'),
@@ -377,6 +500,9 @@ final class DepartmentSplitter
             if ($endDate < $startDate) {
                 throw new \RuntimeException('La fecha final es anterior a la inicial para el departamento ' . $reportLabel . '.');
             }
+            if ($startDate->diff($endDate)->days > 370) {
+                throw new \RuntimeException('El periodo del departamento ' . $reportLabel . ' supera el máximo permitido de 370 días.');
+            }
             $blocks[] = ['start' => $rowNumber, 'department' => $department, 'newly_discovered' => (bool) $discovery['created'], 'start_date' => $startDate, 'end_date' => $endDate];
         }
         if ($blocks === []) {
@@ -439,6 +565,22 @@ final class DepartmentSplitter
         return $text;
     }
 
+    private function cellStyleId(DOMElement $row, string $column): ?int
+    {
+        foreach ($row->childNodes as $cell) {
+            if (!$cell instanceof DOMElement || $cell->localName !== 'c') {
+                continue;
+            }
+            if (preg_match('/^([A-Z]+)\$?\d+$/i', $cell->getAttribute('r'), $match) !== 1
+                || strtoupper($match[1]) !== strtoupper($column)) {
+                continue;
+            }
+            $styleId = filter_var($cell->getAttribute('s'), FILTER_VALIDATE_INT);
+            return is_int($styleId) && $styleId >= 0 ? $styleId : 0;
+        }
+        return null;
+    }
+
     private function parseDate(string $value, int $row): DateTimeImmutable
     {
         $text = trim($value);
@@ -470,16 +612,77 @@ final class DepartmentSplitter
     {
         $sheet = self::loadXml($sourceSheetXml, 'No se pudo volver a cargar la hoja XLSX.');
         $sheetData = $this->sheetDataNode($sheet);
+        $calculateLateEarly = ($presentation['calculate_late_early'] ?? false) === true;
         $rowMap = [];
         for ($row = 1; $row <= self::HEADER_LAST_ROW; $row++) {
             $rowMap[$row] = $row;
         }
         $nextOutputRow = self::HEADER_LAST_ROW + 1;
         for ($row = $startRow; $row <= $endRow; $row++) {
-            if (isset($rows[$row]) && !$this->isSourceFooterRow($rows[$row], $sourceSharedItems)) {
-                $rowMap[$row] = $nextOutputRow++;
+            if (!isset($rows[$row]) || $this->isSourceFooterRow($rows[$row], $sourceSharedItems)) {
+                continue;
             }
+            // La leyenda se genera de forma controlada al pie de cada Excel. No
+            // dependemos de que el XLSX de origen incluya esa fila: si ya existe,
+            // se retira de su posición original para evitar duplicados. La versión
+            // nueva se agrega justo antes de Realizado por cuando la regla está activa.
+            if ($this->isPunctualityInstructionsRow($rows[$row], $sourceSharedItems)) {
+                continue;
+            }
+            $rowMap[$row] = $nextOutputRow++;
         }
+
+        $attendanceRows = [];
+        $attendanceUpdates = [];
+        $attendanceBaseStyleId = null;
+        if ($calculateLateEarly) {
+            $attendanceRecords = [];
+            $insideAttendanceTableForCalculation = false;
+            foreach ($rows as $sourceRowNumber => $sourceRowNode) {
+                if ($sourceRowNumber < $startRow || $sourceRowNumber > $endRow) {
+                    continue;
+                }
+                $sourceLabel = self::normalize($this->cellText($sourceRowNode, self::LABEL_COLUMN, $sourceSharedItems));
+                $sourceShift = trim($this->cellText($sourceRowNode, 'D', $sourceSharedItems));
+                if ($sourceLabel === 'id' && self::normalize($sourceShift) === 'turno') {
+                    $insideAttendanceTableForCalculation = true;
+                    continue;
+                }
+                if (in_array($sourceLabel, ['departamento', 'nombre', 'horas totales'], true)) {
+                    $insideAttendanceTableForCalculation = false;
+                    continue;
+                }
+                if (!$insideAttendanceTableForCalculation || $sourceLabel === '') {
+                    continue;
+                }
+
+                $dateText = trim($this->cellText($sourceRowNode, 'C', $sourceSharedItems));
+                if ($dateText === '') {
+                    continue;
+                }
+                try {
+                    $dateKey = $this->parseDate($dateText, (int) $sourceRowNumber)->format('Y-m-d');
+                } catch (\RuntimeException) {
+                    continue;
+                }
+
+                $attendanceRows[(int) $sourceRowNumber] = true;
+                if ($attendanceBaseStyleId === null) {
+                    $attendanceBaseStyleId = $this->cellStyleId($sourceRowNode, 'L');
+                }
+                $attendanceRecords[] = [
+                    'row' => (int) $sourceRowNumber,
+                    'date' => $dateKey,
+                    'employee_id' => trim($this->cellText($sourceRowNode, 'A', $sourceSharedItems)),
+                    'shift' => $sourceShift,
+                    'entry' => $this->cellText($sourceRowNode, 'E', $sourceSharedItems),
+                ];
+            }
+            $attendanceUpdates = AttendancePunctualityCalculator::calculate($attendanceRecords);
+        }
+
+        [$stylesXml, $subtitleStyle, $footerStyle, $legendLateStyle, $legendEarlyStyle, $lateAttendanceStyle, $earlyAttendanceStyle, $onTimeAttendanceStyle] =
+            $this->buildPresentationStyles($sourceStylesXml, $attendanceBaseStyleId);
 
         $titleCellReference = $this->findReportTitleCell($rows, $sourceSharedItems);
         $hasFormula = false;
@@ -561,6 +764,28 @@ final class DepartmentSplitter
                     $sharedReferenceCount++;
                 }
             }
+
+            // Cuando la opción está apagada se conserva íntegra la celda L original
+            // de ZKTimeNet: no se ejecuta el calculador ni se reescriben valores/estilos.
+            if ($calculateLateEarly && isset($attendanceRows[$oldRow])) {
+                $attendanceUpdate = $attendanceUpdates[$oldRow] ?? null;
+                $attendanceStyleId = null;
+                if (is_array($attendanceUpdate)) {
+                    $attendanceStyleId = match ($attendanceUpdate['kind'] ?? '') {
+                        'late' => $lateAttendanceStyle,
+                        'early' => $earlyAttendanceStyle,
+                        'ontime' => $onTimeAttendanceStyle,
+                        default => null,
+                    };
+                }
+                $this->setInlineStringCell(
+                    $sheet,
+                    $rowNode,
+                    'L' . $newRow,
+                    is_array($attendanceUpdate) ? (string) ($attendanceUpdate['text'] ?? '') : '',
+                    $attendanceStyleId
+                );
+            }
         }
         if ($hasFormula) {
             throw new \RuntimeException('Este reporte contiene fórmulas y no se modificará para evitar alterar sus referencias. Exporta el reporte de ZKTimeNet como valores.');
@@ -608,13 +833,25 @@ final class DepartmentSplitter
         }
 
         $lastMappedRow = max($rowMap);
-        [$stylesXml, $subtitleStyle, $footerStyle] = $this->buildPresentationStyles($sourceStylesXml);
         $subtitle = 'Semana ' . (string) ($presentation['week'] ?? '')
             . ' · ' . (string) ($presentation['start_date'] ?? '')
             . ' al ' . (string) ($presentation['end_date'] ?? '');
         $this->addReportSubtitle($sheet, $sheetData, $subtitle, $subtitleStyle);
-        // Conserva una fila de separación entre el total del departamento y el pie.
-        $footerRow = $lastMappedRow + 2;
+        // Conserva una fila de separación entre el total y el pie. Cuando la
+        // regla está activa, agrega una leyenda NUEVA y explícita en la fila previa
+        // a Realizado por; no depende de que el archivo de origen la traiga.
+        $legendRow = $calculateLateEarly ? $lastMappedRow + 2 : null;
+        $footerRow = $lastMappedRow + ($calculateLateEarly ? 3 : 2);
+        if ($legendRow !== null) {
+            $this->addPunctualityLegend(
+                $sheet,
+                $sheetData,
+                $legendRow,
+                $footerStyle,
+                $legendLateStyle,
+                $legendEarlyStyle
+            );
+        }
         $this->addReportFooter(
             $sheet,
             $sheetData,
@@ -646,6 +883,81 @@ final class DepartmentSplitter
             }
         }
         return [$sheetXml, $sharedXml, $stylesXml];
+    }
+
+    /**
+     * Retira exclusivamente la imagen horizontal decorativa del encabezado de TimeCardReport.
+     * Puede venir como oneCellAnchor (ext=7486650x38100 EMU) o twoCellAnchor
+     * (desde col=0,row=2 hasta col=14,row=3). No es un borde
+     * ni un panel congelado. El subtítulo Semana/fechas se genera en sheetData (A3:N3)
+     * y permanece intacto porque esta rutina solo modifica el dibujo OOXML.
+     */
+    private function removeReportDividerImageFromDrawing(string $drawingXml): string
+    {
+        $drawing = self::loadXml($drawingXml, 'El dibujo del XLSX no contiene XML válido.');
+        $xpath = new DOMXPath($drawing);
+        $xpath->registerNamespace('xdr', self::NS_DRAWING);
+        // Los XLSX que llegan desde el servidor pueden conservar el dibujo como
+        // oneCellAnchor (formato del TimeCardReport original) o como twoCellAnchor
+        // (formato que Excel puede escribir al guardar el libro). La versión 1.2.56
+        // solo cubría la primera variante; el archivo real regenerado mostró la segunda.
+        $anchors = $xpath->query('/xdr:wsDr/xdr:oneCellAnchor | /xdr:wsDr/xdr:twoCellAnchor');
+        if ($anchors === false) {
+            return $drawingXml;
+        }
+
+        $removed = false;
+        foreach (iterator_to_array($anchors) as $anchor) {
+            if (!$anchor instanceof DOMElement) {
+                continue;
+            }
+            $fromColumn = $xpath->query('./xdr:from/xdr:col', $anchor)->item(0);
+            $fromRow = $xpath->query('./xdr:from/xdr:row', $anchor)->item(0);
+            $picture = $xpath->query('./xdr:pic', $anchor);
+            $pictureProperties = $xpath->query('./xdr:pic/xdr:nvPicPr/xdr:cNvPr', $anchor)->item(0);
+
+            // Ancla oneCellAnchor del TimeCardReport original: tamaño exacto 786x4 px.
+            $oneCellExtent = $xpath->query('./xdr:ext', $anchor)->item(0);
+            $matchesOneCellExtent = $anchor->localName === 'oneCellAnchor'
+                && $oneCellExtent instanceof DOMElement
+                && $oneCellExtent->getAttribute('cx') === '7486650'
+                && $oneCellExtent->getAttribute('cy') === '38100';
+
+            // Ancla twoCellAnchor observada en el XLSX departamental que devolvió el
+            // usuario: comienza en A3 y termina en O4. Esta variante también es la
+            // misma franja PNG, aunque no incluye un elemento xdr:ext.
+            $toColumn = $xpath->query('./xdr:to/xdr:col', $anchor)->item(0);
+            $toRow = $xpath->query('./xdr:to/xdr:row', $anchor)->item(0);
+            $matchesTwoCellBounds = $anchor->localName === 'twoCellAnchor'
+                && $toColumn instanceof DOMElement
+                && $toRow instanceof DOMElement
+                && trim($toColumn->textContent) === '14'
+                && trim($toRow->textContent) === '3';
+
+            // Coincidencia específica: nombre Picture 1, anclaje desde A3 y uno de
+            // los dos tamaños/límites conocidos. No se eliminan otros objetos.
+            if (!$fromColumn instanceof DOMElement || !$fromRow instanceof DOMElement
+                || $picture === false || $picture->length !== 1
+                || !$pictureProperties instanceof DOMElement
+                || trim($fromColumn->textContent) !== '0'
+                || trim($fromRow->textContent) !== '2'
+                || $pictureProperties->getAttribute('name') !== 'Picture 1'
+                || (!$matchesOneCellExtent && !$matchesTwoCellBounds)) {
+                continue;
+            }
+
+            $anchor->parentNode?->removeChild($anchor);
+            $removed = true;
+        }
+
+        if (!$removed) {
+            return $drawingXml;
+        }
+        $output = $drawing->saveXML();
+        if (!is_string($output)) {
+            throw new \RuntimeException('No se pudo serializar el dibujo sin la imagen horizontal del encabezado.');
+        }
+        return $output;
     }
 
     private function findReportTitleCell(array $rows, array $sharedItems): ?string
@@ -688,16 +1000,40 @@ final class DepartmentSplitter
         return false;
     }
 
+    /** Identifica únicamente la fila explicativa de colores del cálculo Tarde / Temprano. */
+    private function isPunctualityInstructionsRow(DOMElement $row, array $sharedItems): bool
+    {
+        $hasInstructionsLabel = false;
+        $hasPunctualityLegend = false;
+        foreach ($row->childNodes as $cell) {
+            if (!$cell instanceof DOMElement || $cell->localName !== 'c') {
+                continue;
+            }
+            $reference = strtoupper($cell->getAttribute('r'));
+            if (preg_match('/^([A-Z]{1,3})\d+$/', $reference, $match) !== 1) {
+                continue;
+            }
+            $value = self::normalize($this->cellText($row, $match[1], $sharedItems));
+            if (str_starts_with($value, 'instrucciones')) {
+                $hasInstructionsLabel = true;
+            }
+            if (str_contains($value, 'tiempo tarde en rojo') || str_contains($value, 'tiempo antes en verde')) {
+                $hasPunctualityLegend = true;
+            }
+        }
+        return $hasInstructionsLabel && $hasPunctualityLegend;
+    }
+
     /**
-     * Crea dos estilos pequeños y discretos para el subtítulo y el pie. Si el XLSX
-     * no trae styles.xml se usa el estilo estándar, sin añadir una relación nueva.
+     * Crea los estilos de presentación y, cuando el libro lo permite, tres estilos
+     * de puntualidad que conservan borde, relleno y alineación de la columna L.
      *
-     * @return array{0:?string,1:int,2:int}
+     * @return array{0:?string,1:int,2:int,3:int,4:int,5:?int,6:?int,7:?int}
      */
-    private function buildPresentationStyles(?string $sourceStylesXml): array
+    private function buildPresentationStyles(?string $sourceStylesXml, ?int $attendanceBaseStyleId = null): array
     {
         if (!is_string($sourceStylesXml) || $sourceStylesXml === '') {
-            return [null, 0, 0];
+            return [null, 0, 0, 0, 0, null, null, null];
         }
         $styles = self::loadXml($sourceStylesXml, 'No se pudieron preparar los estilos del reporte.');
         $xpath = new DOMXPath($styles);
@@ -705,7 +1041,7 @@ final class DepartmentSplitter
         $fonts = $xpath->query('/m:styleSheet/m:fonts')->item(0);
         $cellXfs = $xpath->query('/m:styleSheet/m:cellXfs')->item(0);
         if (!$fonts instanceof DOMElement || !$cellXfs instanceof DOMElement) {
-            return [$sourceStylesXml, 0, 0];
+            return [$sourceStylesXml, 0, 0, 0, 0, null, null, null];
         }
 
         $fontId = $fonts->childElementCount;
@@ -739,10 +1075,73 @@ final class DepartmentSplitter
         $footerAlignment->setAttribute('vertical', 'center');
         $footerXf->appendChild($footerAlignment);
         $cellXfs->appendChild($footerXf);
-        $cellXfs->setAttribute('count', (string) $cellXfs->childElementCount);
 
+        // La leyenda utiliza la misma tipografía y alineación del pie, con color
+        // semántico: rojo para retraso y verde para entrada anticipada.
+        $legendLateStyle = $this->appendColoredCellStyle($styles, $fonts, $cellXfs, $font, $footerXf, 'FFC62828');
+        $legendEarlyStyle = $this->appendColoredCellStyle($styles, $fonts, $cellXfs, $font, $footerXf, 'FF16834A');
+
+        $lateStyle = $earlyStyle = $onTimeStyle = null;
+        if ($attendanceBaseStyleId !== null) {
+            $baseXf = $cellXfs->getElementsByTagNameNS(self::NS_MAIN, 'xf')->item($attendanceBaseStyleId);
+            if (!$baseXf instanceof DOMElement || $baseXf->localName !== 'xf') {
+                $baseXf = $cellXfs->childNodes->item(0);
+            }
+            $baseFontId = $baseXf instanceof DOMElement ? (int) $baseXf->getAttribute('fontId') : 0;
+            $baseFont = $fonts->getElementsByTagNameNS(self::NS_MAIN, 'font')->item($baseFontId);
+            if ($baseFont instanceof DOMElement && $baseFont->localName === 'font') {
+                $lateStyle = $this->appendColoredCellStyle($styles, $fonts, $cellXfs, $baseFont, $baseXf, 'FFC62828');
+                $earlyStyle = $this->appendColoredCellStyle($styles, $fonts, $cellXfs, $baseFont, $baseXf, 'FF16834A');
+                $onTimeStyle = $this->appendColoredCellStyle($styles, $fonts, $cellXfs, $baseFont, $baseXf, 'FF202A35');
+            }
+        }
+
+        $fonts->setAttribute('count', (string) $fonts->childElementCount);
+        $cellXfs->setAttribute('count', (string) $cellXfs->childElementCount);
         $xml = $styles->saveXML();
-        return [is_string($xml) ? $xml : $sourceStylesXml, $subtitleStyle, $footerStyle];
+        return [is_string($xml) ? $xml : $sourceStylesXml, $subtitleStyle, $footerStyle, $legendLateStyle, $legendEarlyStyle, $lateStyle, $earlyStyle, $onTimeStyle];
+    }
+
+    private function appendColoredCellStyle(
+        DOMDocument $styles,
+        DOMElement $fonts,
+        DOMElement $cellXfs,
+        DOMElement $baseFont,
+        ?DOMElement $baseXf,
+        string $color
+    ): int {
+        $fontClone = $baseFont->cloneNode(true);
+        if (!$fontClone instanceof DOMElement) {
+            throw new \RuntimeException('No se pudo clonar el estilo de fuente del reporte.');
+        }
+        $colorNode = $fontClone->getElementsByTagNameNS(self::NS_MAIN, 'color')->item(0);
+        if (!$colorNode instanceof DOMElement) {
+            $colorNode = $styles->createElementNS(self::NS_MAIN, 'color');
+            $sizeNode = $fontClone->getElementsByTagNameNS(self::NS_MAIN, 'sz')->item(0);
+            if ($sizeNode instanceof DOMNode && $sizeNode->parentNode === $fontClone) {
+                $fontClone->insertBefore($colorNode, $sizeNode);
+            } else {
+                $fontClone->appendChild($colorNode);
+            }
+        }
+        foreach (['rgb', 'indexed', 'theme', 'auto'] as $attribute) {
+            $colorNode->removeAttribute($attribute);
+        }
+        $colorNode->setAttribute('rgb', $color);
+        $fontId = $fonts->childElementCount;
+        $fonts->appendChild($fontClone);
+
+        $style = $baseXf instanceof DOMElement
+            ? $baseXf->cloneNode(true)
+            : $styles->createElementNS(self::NS_MAIN, 'xf');
+        if (!$style instanceof DOMElement) {
+            throw new \RuntimeException('No se pudo clonar el formato de celda del reporte.');
+        }
+        $style->setAttribute('fontId', (string) $fontId);
+        $style->setAttribute('applyFont', '1');
+        $styleId = $cellXfs->childElementCount;
+        $cellXfs->appendChild($style);
+        return $styleId;
     }
 
     private function setInlineStringCell(DOMDocument $document, DOMElement $row, string $reference, string $value, ?int $styleId = null): DOMElement
@@ -809,6 +1208,24 @@ final class DepartmentSplitter
         $row->setAttribute('customHeight', '1');
         $this->setInlineStringCell($sheet, $row, 'A3', $subtitle, $styleId);
         $this->ensureMergeCell($sheet, 'A3:N3');
+    }
+
+    private function addPunctualityLegend(
+        DOMDocument $sheet,
+        DOMElement $sheetData,
+        int $rowNumber,
+        int $labelStyleId,
+        int $lateStyleId,
+        int $earlyStyleId
+    ): void {
+        $row = $sheet->createElementNS(self::NS_MAIN, 'row');
+        $row->setAttribute('r', (string) $rowNumber);
+        $row->setAttribute('ht', '19');
+        $row->setAttribute('customHeight', '1');
+        $this->setInlineStringCell($sheet, $row, 'A' . $rowNumber, 'Instrucciones:', $labelStyleId);
+        $this->setInlineStringCell($sheet, $row, 'D' . $rowNumber, 'Tiempo tarde en rojo', $lateStyleId);
+        $this->setInlineStringCell($sheet, $row, 'I' . $rowNumber, 'Tiempo antes en verde', $earlyStyleId);
+        $sheetData->appendChild($row);
     }
 
     private function addReportFooter(DOMDocument $sheet, DOMElement $sheetData, int $rowNumber, string $createdBy, string $generatedOn, int $styleId): void
@@ -1252,6 +1669,84 @@ final class DepartmentSplitter
         return $new;
     }
 
+    /**
+     * Cambia el nombre visible de la pestaña a la base del nombre del archivo.
+     * Conserva las relaciones y el resto del workbook.xml sin reconstruir el libro.
+     */
+    private function renameWorkbookSheet(ZipArchive $source, string $sheetPath, string $fileName): string
+    {
+        $workbookXml = $source->getFromName('xl/workbook.xml');
+        $relationsXml = $source->getFromName('xl/_rels/workbook.xml.rels');
+        if (!is_string($workbookXml) || !is_string($relationsXml)) {
+            throw new \RuntimeException('El XLSX no contiene los metadatos necesarios para nombrar la pestaña.');
+        }
+        $workbook = self::loadXml($workbookXml, 'No se pudo leer workbook.xml para nombrar la pestaña.');
+        $relations = self::loadXml($relationsXml, 'No se pudieron leer las relaciones del libro.');
+        $workbookXpath = new DOMXPath($workbook);
+        $workbookXpath->registerNamespace('m', self::NS_MAIN);
+        $workbookXpath->registerNamespace('r', self::NS_REL);
+        $relationsXpath = new DOMXPath($relations);
+        $relationsXpath->registerNamespace('p', self::NS_PACKAGE_REL);
+
+        $targetSheet = null;
+        $sheetNodes = $workbookXpath->query('/m:workbook/m:sheets/m:sheet');
+        foreach ($sheetNodes ?: [] as $sheetNode) {
+            if (!$sheetNode instanceof DOMElement) {
+                continue;
+            }
+            $relationshipId = $sheetNode->getAttributeNS(self::NS_REL, 'id');
+            foreach ($relationsXpath->query('/p:Relationships/p:Relationship') ?: [] as $relation) {
+                if (!$relation instanceof DOMElement || $relation->getAttribute('Id') !== $relationshipId) {
+                    continue;
+                }
+                if (!str_ends_with($relation->getAttribute('Type'), '/worksheet')) {
+                    break;
+                }
+                if (self::normalizeZipPath($relation->getAttribute('Target'), 'xl') === $sheetPath) {
+                    $targetSheet = $sheetNode;
+                }
+                break;
+            }
+            if ($targetSheet instanceof DOMElement) {
+                break;
+            }
+        }
+        if (!$targetSheet instanceof DOMElement) {
+            throw new \RuntimeException('No se pudo identificar la pestaña que contiene el reporte departamental.');
+        }
+
+        $baseName = pathinfo($fileName, PATHINFO_FILENAME);
+        $baseName = preg_replace('/[\\\\\\/\\?\\*\\[\\]:]/u', '_', $baseName) ?? '';
+        $baseName = trim($baseName, "' \\t\\r\\n");
+        preg_match_all('/./us', $baseName, $characters);
+        $baseName = implode('', array_slice($characters[0] ?? [], 0, 31));
+        if ($baseName === '') {
+            $baseName = 'Reporte';
+        }
+
+        $usedNames = [];
+        foreach ($sheetNodes ?: [] as $sheetNode) {
+            if ($sheetNode instanceof DOMElement && $sheetNode !== $targetSheet) {
+                $usedNames[strtolower($sheetNode->getAttribute('name'))] = true;
+            }
+        }
+        $candidate = $baseName;
+        $suffix = 2;
+        while (isset($usedNames[strtolower($candidate)])) {
+            $tail = '_' . $suffix++;
+            preg_match_all('/./us', $baseName, $characters);
+            $prefix = implode('', array_slice($characters[0] ?? [], 0, max(1, 31 - strlen($tail))));
+            $candidate = $prefix . $tail;
+        }
+        $targetSheet->setAttribute('name', $candidate);
+
+        $output = $workbook->saveXML();
+        if (!is_string($output)) {
+            throw new \RuntimeException('No se pudo serializar el nombre de la pestaña departamental.');
+        }
+        return $output;
+    }
+
     private function writeDepartmentWorkbook(
         ZipArchive $source,
         string $destinationPath,
@@ -1263,6 +1758,7 @@ final class DepartmentSplitter
         string $title
     ): void
     {
+        $renamedWorkbookXml = $this->renameWorkbookSheet($source, $sheetPath, $title);
         $destination = new ZipArchive();
         if ($destination->open($destinationPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
             throw new \RuntimeException('No se pudo crear el Excel del departamento.');
@@ -1295,16 +1791,26 @@ final class DepartmentSplitter
                     throw new \RuntimeException('No se pudo copiar un componente del XLSX original.');
                 }
                 $name = (string) $stat['name'];
-                if ($name === $sheetPath
+                if ($name === 'xl/workbook.xml'
+                    || $name === $sheetPath
                     || ($sharedStringsPath !== null && $name === $sharedStringsPath)
                     || ($stylesXml !== null && $name === 'xl/styles.xml')
                     || ($updatedCore !== null && $name === $corePath)) {
                     continue;
                 }
                 $contents = $source->getFromIndex($index);
-                if (!is_string($contents) || !$destination->addFromString($name, $contents)) {
+                if (!is_string($contents)) {
+                    throw new \RuntimeException('No se pudo leer el componente ' . $name . ' del XLSX original.');
+                }
+                if (preg_match('~^xl/drawings/drawing\d+\.xml$~i', $name) === 1) {
+                    $contents = $this->removeReportDividerImageFromDrawing($contents);
+                }
+                if (!$destination->addFromString($name, $contents)) {
                     throw new \RuntimeException('No se pudo conservar el componente ' . $name . ' en el Excel resultante.');
                 }
+            }
+            if (!$destination->addFromString('xl/workbook.xml', $renamedWorkbookXml)) {
+                throw new \RuntimeException('No se pudo guardar el nombre de la pestaña del departamento.');
             }
             if (!$destination->addFromString($sheetPath, $sheetXml)) {
                 throw new \RuntimeException('No se pudo escribir la hoja recortada.');

@@ -226,6 +226,51 @@ final class DepartmentRepository
     }
 
     /**
+     * Consulta de una sola vez los correos actuales de todos los departamentos que aparecen
+     * en una ejecución. Evita resultados mezclados por consultas independientes y reduce el
+     * detalle del historial a una lectura consistente del catálogo.
+     *
+     * @param list<int> $departmentIds
+     * @return array<int,array{responsible_email:string,recipients:list<string>}>
+     */
+    public function deliveryConfigurationByDepartmentIds(array $departmentIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $departmentIds), static fn (int $id): bool => $id > 0)));
+        if ($ids === []) {
+            return [];
+        }
+
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $statement = $this->pdo->prepare("SELECT d.id, d.responsible_email, r.email AS recipient_email
+            FROM departments d
+            LEFT JOIN department_recipients r ON r.department_id = d.id AND r.enabled = 1
+            WHERE d.id IN ($placeholders)
+            ORDER BY d.id, r.email");
+        $statement->execute($ids);
+        $result = [];
+        foreach ($statement->fetchAll() as $row) {
+            $id = (int) $row['id'];
+            if (!isset($result[$id])) {
+                $result[$id] = ['responsible_email' => strtolower(trim((string) ($row['responsible_email'] ?? ''))), 'recipients' => []];
+            }
+            $email = strtolower(trim((string) ($row['recipient_email'] ?? '')));
+            if ($email !== '' && strlen($email) <= 254 && filter_var($email, FILTER_VALIDATE_EMAIL) !== false) {
+                $result[$id]['recipients'][$email] = $email;
+            }
+        }
+
+        foreach ($result as &$configuration) {
+            $responsible = $configuration['responsible_email'];
+            if ($responsible !== '' && strlen($responsible) <= 254 && filter_var($responsible, FILTER_VALIDATE_EMAIL) !== false) {
+                $configuration['recipients'][$responsible] = $responsible;
+            }
+            $configuration['recipients'] = array_values($configuration['recipients']);
+        }
+        unset($configuration);
+        return $result;
+    }
+
+    /**
      * Direcciones que deben recibir el Excel: destinatarios activos más el responsable.
      * El responsable recibe siempre su copia aunque no esté en la lista de destinatarios.
      * @return list<string>

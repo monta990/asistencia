@@ -32,4 +32,9 @@ La garantía de atomicidad aplica a las operaciones SQLite transaccionales. Cons
 - `005_account_lockout_and_sessions.php`: contador persistente de intentos fallidos, fecha de desbloqueo y versión de sesión por usuario.
 - `006_bulk_mail_batches.php`: identifica cada envío masivo, asocia los eventos SMTP y conserva el estado del comprobante enviado al usuario que inició la operación.
 
-El esquema objetivo de 1.2.26 es 6. La siguiente migración disponible es `007_*.php`. La migración `006_bulk_mail_batches.php` asocia eventos SMTP a una distribución masiva y registra el estado de su comprobante; reutiliza `users.email`, columna existente desde la migración 001. Las migraciones 001 a 006 no deben editarse ni renombrarse después de aplicarse.
+La migración `006_bulk_mail_batches.php` asocia eventos SMTP a una distribución masiva y registra el estado de su comprobante; reutiliza `users.email`, columna existente desde la migración 001. Las migraciones 001 a 008 no deben editarse ni renombrarse después de aplicarse.
+
+- `007_delivery_channels_and_revisions.php`: separa los eventos de envío general y al responsable, y agrega la revisión de cada archivo generado.
+- `008_current_report_outputs.php`: marca qué archivos pertenecen a la generación vigente. Los departamentos que desaparecen de un XLSX regenerado dejan de aparecer y reenviarse, pero sus filas y eventos SMTP se conservan para auditoría.
+
+El esquema objetivo de ZKTimeNet 1.2.36 es **8**. Las migraciones 001 a 008 son secuenciales e inmutables después de aplicarse.
