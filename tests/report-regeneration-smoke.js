@@ -15,7 +15,7 @@ const resolver = read('src/Services/RunSourceResolver.php');
 const cleanup = read('bin/zknet');
 const version = read('src/Core/Version.php');
 
-assert(version.includes("VERSION = '1.2.31'") && version.includes('SCHEMA_TARGET = 6'), 'release must be 1.2.31 and use SQLite schema 6');
+assert(version.includes("VERSION = '1.2.59'") && version.includes('SCHEMA_TARGET = 9'), 'release must be 1.2.59 and use SQLite schema 9');
 assert(splitter.includes("'Reporte de asistencia'") && splitter.includes('addReportSubtitle') && splitter.includes('A3') && splitter.includes('Semana '), 'department workbook title and calculated ISO-period subtitle are missing');
 assert(splitter.includes('addReportFooter') && splitter.includes('Realizado por:') && splitter.includes('Generado:'), 'department workbook author/date footer is missing');
 assert(splitter.includes('embedBrandLogo') && splitter.includes('oneCellAnchor') && splitter.includes('160 / (int) $imageInfo[0]') && splitter.includes('zktime-logo-'), 'OOXML logo drawing support is missing');
@@ -26,7 +26,7 @@ assert(controller.includes('RunSourceResolver::resolve') && resolver.includes("$
 assert(controller.includes('.source-copy-') && controller.includes('hash_equals($originalHash, $copyHash)') && controller.includes('rename($sourceCopyTemporary, $canonicalSource)'), 'a recovered legacy source must be copied, SHA-256 verified and atomically promoted to source.xlsx');
 assert(cleanup.includes('SELECT id FROM report_runs') && cleanup.includes('$referencedRunUploads') && cleanup.includes('Never expire a file while its run remains in report_runs'), 'cleanup must protect original XLSX files associated with historical runs');
 assert(controller.includes('$reports->replaceRunOutputs') && controller.includes('$generationPersisted = true'), 'new output paths must be committed before previous files are removed');
-assert(controller.includes('.regeneration.lock') && controller.includes('LOCK_EX | LOCK_NB'), 'concurrent regeneration requests for the same run must be serialized');
+assert(controller.includes('run-locks') && controller.includes('LOCK_EX | LOCK_NB'), 'concurrent regeneration requests for the same run must be serialized');
 assert(controller.includes('DepartmentSplitter::removeDirectory($generationDirectory)'), 'failed candidate generation must be cleaned without deleting current outputs');
 assert(controller.includes("$run['created_by_name']") && controller.includes("$run['created_at']"), 'regeneration must have a safe author/date fallback from the original execution');
 assert(controller.includes("'presentation.json'") && controller.includes("'created_by' => $presentation['created_by']") && controller.includes("'generated_on' => $presentation['generated_on']"), 'new runs must preserve the original presentation metadata for future regeneration');
@@ -35,6 +35,7 @@ assert(history.includes('Regenerar reporte') && history.includes('data-confirm')
 assert(history.indexOf('Regenerar reporte') < history.indexOf('Enviar correo a todos') && history.indexOf('Enviar correo a todos') < history.indexOf('Descargar ZIP'), 'regeneration button must occupy the reserved action slot before bulk send and ZIP download');
 assert(history.includes('$selectedRunSourceAvailable') && history.includes('Auth::isAdmin()') && history.includes('disabled title="Esta ejecución anterior no conserva el XLSX original'), 'regeneration must be restricted to administrators and unavailable runs must explain why the control is disabled');
 assert(repository.includes('function replaceRunOutputs') && repository.includes('UPDATE report_department_files') && repository.includes('mail_attempt_count'), 'repository must replace file paths while retaining department-file IDs and mail audit');
+assert(repository.includes('SET is_current = 0') && !repository.includes('DELETE FROM report_department_files WHERE id = :id AND run_id = :run_id'), 'removed departments must be archived instead of deleting delivery history');
 assert(repository.includes("'not_requested'"), 'regenerated outputs must not be auto-sent');
 assert(backup.includes('copyDirectory($sourceExports'), 'full backups must include exports and retained XLSX sources');
 

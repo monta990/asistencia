@@ -8,7 +8,7 @@ const layout = fs.readFileSync(path.join(root, 'views/layout.php'), 'utf8');
 const dashboard = fs.readFileSync(path.join(root, 'views/pages/dashboard.php'), 'utf8');
 const version = fs.readFileSync(path.join(root, 'src/Core/Version.php'), 'utf8');
 
-assert.match(version, /VERSION\s*=\s*'1\.2\.31'/, 'application version must be 1.2.31');
+assert.match(version, /VERSION\s*=\s*'1\.2\.59'/, 'application version must be 1.2.59');
 const navStart = layout.indexOf('$nav = [');
 const navEnd = layout.indexOf('];', navStart);
 assert.ok(navStart >= 0 && navEnd > navStart, 'navigation array must exist');
