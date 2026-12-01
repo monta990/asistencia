@@ -11,6 +11,7 @@ use ZkTimeNet\Core\MigrationManager;
 use ZkTimeNet\Core\Version;
 use ZkTimeNet\Repositories\SettingsRepository;
 use ZkTimeNet\Services\BrandLogo;
+use ZkTimeNet\Services\BrandFavicon;
 
 if (!defined('ZKTIME_BOOTSTRAP_ALLOWED')) {
     define('ZKTIME_BOOTSTRAP_ALLOWED', true);
@@ -26,6 +27,10 @@ $branding = array_replace($brandingDefaults, is_array($brandingSaved) ? $brandin
 $logoFilename = is_array($branding['logo_image'] ?? null) ? (string) ($branding['logo_image']['filename'] ?? '') : '';
 $brandLogoAvailable = BrandLogo::resolve($branding['logo_image'] ?? null, (string) Config::get('storage_private')) !== null;
 $brandLogoUrl = 'index.php?action=brand_logo&v=' . substr(hash('sha256', $logoFilename), 0, 12);
+$faviconFilename = is_array($branding['favicon_image'] ?? null) ? (string) ($branding['favicon_image']['filename'] ?? '') : '';
+$brandFavicon = BrandFavicon::resolve($branding['favicon_image'] ?? null, (string) Config::get('storage_private'));
+$brandFaviconAvailable = $brandFavicon !== null;
+$brandFaviconUrl = 'index.php?action=brand_favicon&v=' . substr(hash('sha256', $faviconFilename), 0, 12);
 $migrationStatus = (new MigrationManager($pdo, __DIR__ . '/database/migrations'))->status();
 $legacyUpdatePending = $migrationStatus['current'] < Version::USER_AUTH_SCHEMA;
 $systemUpdatePending = $migrationStatus['current'] >= Version::USER_AUTH_SCHEMA && $migrationStatus['current'] < Version::SCHEMA_TARGET;
@@ -37,7 +42,7 @@ if (\ZkTimeNet\Core\Session::isHttps()) {
     header('Strict-Transport-Security: max-age=15552000; includeSubDomains');
 }
 header('Cache-Control: no-store');
-header("Content-Security-Policy: default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; style-src 'self'; script-src 'self'");
+header("Content-Security-Policy: default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data:; style-src 'self'; script-src 'self'");
 
 $error = null;
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
@@ -56,11 +61,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 <html lang="es-MX">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#006ECA"><title>Acceso | <?= Html::escape($branding['application_name']) ?></title>
-  <script src="assets/theme.js?v=1.2.31"></script>
-  <link rel="stylesheet" href="assets/app.css?v=1.2.31">
-  <link rel="stylesheet" href="assets/theme.css?v=1.2.31">
-  <script src="assets/app.js?v=1.2.31" defer></script>
+  <meta name="theme-color" content="#006ECA">
+  <?php if ($brandFaviconAvailable): ?><link rel="icon" href="<?= Html::escape($brandFaviconUrl) ?>" type="<?= Html::escape($brandFavicon['mime']) ?>" sizes="<?= Html::escape($brandFavicon['mime'] === 'image/x-icon' ? 'any' : ($brandFavicon['width'] . 'x' . $brandFavicon['height'])) ?>"><?php else: ?><link rel="icon" href="data:," ><?php endif; ?>
+  <title>Acceso | <?= Html::escape($branding['application_name']) ?></title>
+  <script src="assets/theme.js?v=1.2.59"></script>
+  <link rel="stylesheet" href="assets/app.css?v=1.2.59">
+  <link rel="stylesheet" href="assets/theme.css?v=1.2.59">
+  <script src="assets/app.js?v=1.2.59" defer></script>
 </head>
 <body class="login-page">
   <div class="theme-control theme-control-login" aria-label="Preferencia de apariencia">

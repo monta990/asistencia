@@ -36,6 +36,25 @@ use ZkTimeNet\Core\Html;
             <?php endif; ?>
           </div>
         </div>
+        <label class="span-2">Favicon / icono de la pestaña (opcional)
+          <input class="branding-favicon-input" type="file" name="brand_favicon" accept=".png,.ico,image/png,image/x-icon" data-brand-favicon-input>
+          <small>PNG o ICO cuadrado, de 16 × 16 hasta 512 × 512 píxeles. Máximo 512 KB. No se admite SVG. Se almacena fuera del sitio público.</small>
+        </label>
+        <div class="span-2 branding-favicon-options">
+          <div class="branding-favicon-status">
+            <?php if ($brandFaviconAvailable): ?>
+              <span class="status-pill status-success">Favicon configurado</span>
+              <label class="check-inline"><input type="checkbox" name="remove_brand_favicon" value="1" data-brand-favicon-remove> Quitar favicon</label>
+            <?php else: ?>
+              <span class="muted small">No hay un favicon cargado. Se evita la solicitud automática a /favicon.ico.</span>
+            <?php endif; ?>
+          </div>
+          <div class="branding-favicon-preview" aria-live="polite">
+            <img data-brand-favicon-preview src="<?= $brandFaviconAvailable ? Html::escape($brandFaviconUrl) : '' ?>" alt="Vista previa del favicon" <?= $brandFaviconAvailable ? '' : 'hidden' ?>>
+            <span data-brand-favicon-fallback <?= $brandFaviconAvailable ? 'hidden' : '' ?>>Sin icono</span>
+            <small>Vista previa del icono que aparecerá en la pestaña del navegador.</small>
+          </div>
+        </div>
         <label>Texto del logotipo / siglas
           <input type="text" name="brand_mark" required maxlength="8" value="<?= Html::escape($branding['brand_mark']) ?>" placeholder="ABC">
           <small>Se muestra dentro del cuadro de marca. Admite hasta 8 caracteres.</small>
@@ -83,6 +102,7 @@ use ZkTimeNet\Core\Html;
       <div><span>02</span><section><strong>Encabezado</strong><p>Empresa y nombre del módulo.</p></section></div>
       <div><span>03</span><section><strong>Acceso al sistema</strong><p>Marca, lema y etiqueta de plataforma.</p></section></div>
       <div><span>04</span><section><strong>Correos y pie de página</strong><p>Nombre de empresa y descripción del sistema.</p></section></div>
+      <div><span>05</span><section><strong>Pestaña del navegador</strong><p>El favicon personalizado se muestra en las pestañas, favoritos y accesos compatibles del navegador.</p></section></div>
     </div>
     <div class="info-note"><strong>Los datos operativos no cambian</strong><p>Editar la identidad visual no modifica departamentos, destinatarios, configuraciones SMTP, reportes históricos ni rutas de almacenamiento. Tampoco requiere una migración de SQLite.</p></div>
   </aside>

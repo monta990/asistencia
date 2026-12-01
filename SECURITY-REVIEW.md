@@ -1,6 +1,194 @@
-# Revisión de seguridad 1.2.31 — Ajustes visuales de dashboard y tarjetas
+# Revisión de seguridad 1.2.59 — Generación explícita de leyenda XLSX
 
-La versión 1.2.31 solo modifica estilos de presentación y el orden de enlaces existentes en el menú lateral. No añade endpoints, formularios, operaciones de escritura, permisos, datos de entrada ni cambios de almacenamiento. Los identificadores de navegación y las rutas permanecen intactos. No se modifica la superficie de seguridad ni el esquema SQLite.
+- El nuevo contenido de la leyenda es texto estático definido por el servidor: no incorpora datos del usuario ni contenido del libro fuente.
+- El booleano `settings.reports.calculate_late_early` controla si se agrega la fila. La fila fuente equivalente se retira antes de la composición para evitar duplicados; no se cambia el contenido de asistencia ni los datos de la columna cuando la regla está apagada.
+- Solo se agregan tres celdas inline en la hoja departamental y dos estilos de fuente con colores. No se agregan relaciones, imágenes, partes OOXML externas, endpoints ni operaciones de filesystem adicionales.
+- No se agregan dependencias, permisos, consultas, tablas, columnas o migraciones. SQLite permanece en esquema 9.
+- La validación integrada de OOXML en IIS/PHP 8.5 con DOM/ZipArchive sigue siendo necesaria; la validación estática no equivale a un procesamiento XLSX end-to-end.
+
+---
+
+# Revisión de seguridad 1.2.58 — Presentación XLSX y evidencia SMTP por responsable
+
+- La fila de instrucciones se detecta por contenido concreto del XLSX (`Instrucciones` más las leyendas de color) y solo se omite de la salida cuando la preferencia booleana de puntualidad está desactivada. No recibe datos del usuario ni cambia valores de celdas.
+- El nombre de pestaña se deriva del nombre de archivo producido por el servidor. Se eliminan caracteres no permitidos por Excel, se limita a 31 caracteres y se resuelven nombres repetidos; no se acepta un nombre de hoja desde POST.
+- La evidencia de entrega al responsable se extrae del resultado devuelto por la llamada SMTP ya existente. El evento `responsible` se escribe dentro de la misma transacción SQLite que el evento `department`, pero no ejecuta un nuevo envío, no adjunta archivos ni cambia destinatarios.
+- El evento completo `department` permanece como única fuente para contadores generales y comprobante de lote. `bulkMailEvents()` filtra ese canal para evitar dobles conteos por el evento específico del responsable.
+- El fallback histórico solo asocia evidencia cuando la dirección exacta del responsable actual aparece en `recipients.sent` o `recipients.failed`. No atribuye a un nuevo responsable un correo que se envió a una dirección anterior. Un intento exclusivo más reciente del responsable conserva precedencia.
+- No se agregan endpoints, permisos, extensiones, servicios externos, columnas o migraciones. Se conserva CSRF/RBAC, almacenamiento privado, deduplicación y transporte SMTP individual existentes.
+- Validación: prueba pura del resolvedor ampliada y pruebas estructurales. La ejecución de transacciones PDO y el envío SMTP real deben completarse en staging IIS/PHP 8.5; el entorno de construcción carece de `pdo_sqlite`, `zip` y `dom`.
+
+---
+
+# Revisión de seguridad 1.2.57 — Eliminación acotada de la imagen DrawingML del encabezado
+
+- La corrección solo inspecciona las piezas OOXML `xl/drawings/drawingN.xml` ya incluidas en cada libro de departamento.
+- La coincidencia exige nombre `Picture 1`, ancla inicial en columna 0/fila 2 y uno de dos límites de tamaño conocidos: `oneCellAnchor` de 7486650 × 38100 EMU, o `twoCellAnchor` que termina en columna 14/fila 3. Se elimina solo el nodo de ancla que contiene esa imagen.
+- No se eliminan relaciones o imágenes de otros objetos, logotipos, otras imágenes ni formas/textos de DrawingML. La rutina no recibe ni modifica el XML de hoja, celdas, `sheetData`, estilos, bordes, fórmulas o vistas.
+- No agrega endpoints, permisos, operaciones SQL, entradas de usuario ni dependencias. No hay cambio de esquema SQLite ni de almacenamiento.
+- Se amplía la prueba de regresión para ambos tipos de anclaje y la conservación de logotipo/texto/otra imagen. La prueba integrada de DOM/ZipArchive debe ejecutarse en staging IIS/PHP 8.5.
+
+---
+
+# Nota histórica de 1.2.56 — Primera cobertura incompleta del anclaje de imagen
+
+- La versión 1.2.56 buscaba únicamente `xdr:oneCellAnchor`. Esa variante coincidía con el `TimeCardReport(1).xlsx` de referencia, pero no con el archivo `Semana45_MAZATLAN.xlsx` devuelto por el usuario, que contiene la misma franja `Picture 1` como `xdr:twoCellAnchor`.
+- Por ello la limpieza de 1.2.56 no retiraba la franja en ese libro. La corrección 1.2.57 añade la coincidencia específica de ambos tipos de anclaje; véase la primera sección de esta revisión.
+
+---
+
+# Revisión de seguridad 1.2.54 — Compactación controlada de SQLite
+
+- El POST `optimize_database` exige sesión Administrador y token CSRF; la comprobación se repite después de adquirir el bloqueo exclusivo y reabrir la sesión.
+- `MaintenanceGate::switchToExclusive(60)` detiene temporalmente nuevas solicitudes web y espera a que finalicen las existentes. La acción comparte `storage_private/schema.lock` con las migraciones CLI y cancela si otra operación de esquema está activa.
+- Antes de VACUUM se exige que el esquema sea exactamente el objetivo, sin migraciones pendientes, future schema ni checksum drift. La ruta de la conexión `PRAGMA database_list` se compara con la ruta canónica configurada.
+- Se consulta el espacio libre del volumen de SQLite y se requiere espacio temporal conservador. Si `disk_free_space()` no permite verificarlo, la operación se deshabilita/aborta.
+- Se crea un respaldo ZIP completo mediante el servicio existente `ConfigurationBackup::createArchive` antes de alterar la base. El respaldo no se elimina al finalizar y contiene material sensible; debe protegerse mediante ACL del directorio y cifrado del volumen/backup.
+- El servicio no admite transacciones abiertas. Ejecuta `integrity_check` previo, checkpoint WAL TRUNCATE, VACUUM, `PRAGMA optimize`, `integrity_check` posterior, verifica schema_version, compara los conteos de todas las tablas y finaliza con otro checkpoint. No realiza DELETE, DROP ni UPDATE sobre datos de aplicación.
+- Las conexiones externas o procesos CLI no coordinados pueden impedir el checkpoint; ante WAL ocupado o falta de espacio SQLite devuelve error y el flujo conserva el respaldo. El bloqueo `schema.lock` evita migraciones CLI concurrentes; el CLI cleanup existente es solo lectura SQLite.
+- No hay endpoints públicos nuevos, nuevos privilegios, cambios de migración ni cambios a `app.key`.
+- Validación estática: 53/53 JS; PHP lint completo. La prueba PDO SQLite se incluye pero se omite en el entorno sin `pdo_sqlite`; debe ejecutarse en staging IIS/PHP 8.5 junto con la prueba real del respaldo ZIP.
+
+---
+
+# Revisión de seguridad 1.2.53 — Propagación de preferencia de puntualidad
+
+- El cambio transmite un booleano de configuración ya autorizado por la ruta administrativa hacia el constructor de cada XLSX. No agrega endpoints, permisos, archivos cargados, operaciones de filesystem ni consultas SQL.
+- Se conserva la validación estricta del valor: solo el booleano JSON `true` activa el cálculo; ausencia o valor falso no lo activa.
+- La reescritura OOXML de la columna Tarde / Temprano continúa ejecutándose sobre el libro de salida del departamento; el origen se conserva para regeneraciones. Con el ajuste apagado no se alteran valores ni estilos de la celda original.
+- No hay nuevas dependencias ni migraciones. SQLite permanece en esquema 9.
+
+---
+
+# Revisión de seguridad 1.2.52 — Administración del sistema consolidada
+
+- La página consolidada `page=updates` exige `Auth::isAdmin()` en el servidor. La autorización no depende de que el enlace esté oculto en el menú.
+- La ruta histórica `page=system_settings` conserva la misma comprobación de Administrador antes de redirigir o procesar un POST heredado.
+- El POST `save_system_settings` sigue en la allowlist administrativa y protegido con CSRF; la lista de zonas procede del runtime PHP y el valor se valida antes de persistir.
+- La presentación del estado de zona horaria solo escapa valores y usa elementos semánticos `dt`/`dd`; no expone rutas o datos adicionales frente a la página previa.
+- No se agregan endpoints públicos, archivos ejecutables, migraciones o cambios de almacenamiento.
+
+---
+
+# Revisión de seguridad 1.2.51 — Preferencia de zona horaria
+
+- La lista de opciones proviene de `DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC)` en el runtime PHP; no se acepta texto arbitrario ni abreviaturas como `CST`.
+- El POST `save_system_settings` exige CSRF y rol Administrador mediante la allowlist del controlador. El valor se valida contra los identificadores entregados por PHP antes de persistirlo.
+- La preferencia se guarda como JSON en la clave existente `settings.system`; no se crea una tabla, archivo ejecutable ni parámetro de ruta.
+- Un valor ausente, inválido o la selección `php` deja intacta la zona horaria proporcionada por PHP. La preferencia manual solo se aplica después de abrir SQLite y leer settings.
+- No se escribe ni modifica `php.ini`, no se cambia la zona horaria del sistema operativo y no se acepta una zona enviada por el cliente fuera del catálogo PHP.
+- No se agrega migración ni dependencia externa.
+
+---
+
+# Revisión de seguridad 1.2.50 — Retirada de indicador visual
+
+- Cambio exclusivamente de presentación: se elimina de `views/pages/upload.php` el indicador de estado de `calculate_late_early`.
+- La vista de carga deja de leer/exponer el valor de configuración. La opción y su control de autorización permanecen en Configuración de reportes; los controladores continúan transmitiendo el booleano persistido a procesamiento y regeneración.
+- No se agregan endpoints, parámetros, permisos, entradas de usuario, almacenamiento ni migraciones. SQLite continúa en esquema 9.
+
+---
+
+## Control de cálculo de puntualidad 1.2.49
+
+- La opción se persiste dentro de `settings.reports` como booleano JSON. Solo `true` exacto activa el cálculo; `false`, ausencia, `null` o cadenas como `"false"` no lo activan. En la capa HTTP, un checkbox no enviado se guarda como `false`.
+- El controlador transmite el mismo booleano explícito tanto a la ejecución nueva como a la regeneración. `DepartmentSplitter` tiene fallback `false` si otro caller omite el parámetro, para evitar activar la función accidentalmente.
+- Con la opción desactivada, el cálculo no se ejecuta y el servicio no reescribe la columna L. Esta conducta preserva el valor/estilo del XLSX fuente; no borra valores previos que el sistema de asistencia ya haya calculado.
+- El estado efectivo también se muestra en la pantalla de carga para reducir confusiones entre un ajuste guardado y un cambio de checkbox sin guardar. No hay migración ni cambio de permisos.
+
+---
+
+# Revisión de seguridad 1.2.49 — Puntualidad estricta y favicon
+
+- La subida está integrada exclusivamente en `save_branding`, operación protegida por CSRF y restringida a Administradores mediante la allowlist administrativa y la comprobación del handler.
+- `BrandFavicon` acepta solo extensión original `.png` o `.ico` y contrasta el contenido. PNG exige MIME real `image/png`, dimensiones cuadradas de 16 a 512 píxeles; ICO valida firma/cabecera, tipo, conteo limitado de directorios, tamaño, offsets, dimensiones y payload PNG o DIB. Límite global 512 KB. Se rechazan SVG y MIME no coincidentes.
+- El archivo se mueve a un directorio privado existente con nombre aleatorio de 24 hex y extensión controlada, permisos 0600. No se utiliza una ruta indicada por el cliente ni se expone el almacenamiento físico.
+- La ruta `index.php?action=brand_favicon` solo resuelve metadata de `settings.branding.favicon_image` y `realpath` exige que el archivo sea hijo directo de la raíz privada. El MIME servido proviene del tipo validado y se acompaña de `X-Content-Type-Options: nosniff`.
+- La sustitución/eliminación guarda metadata en SQLite con transacción. En rollback se purgan archivos recién creados; después del commit se eliminan los anteriores. El logo y el favicon son independientes.
+- El HTML utiliza `data:,` cuando no hay icono, evitando depender de un `/favicon.ico` público o provocar un 404 automático. El icono configurado se publica en login y panel mediante URL PHP de mismo origen con hash de contenido para invalidación de caché.
+- No se agregan dependencias, endpoints de filesystem ni migraciones. El directorio privado y SQLite ya forman parte del respaldo existente.
+- Pendiente de ejecutar en staging IIS/PHP 8.5: upload HTTP real PNG/ICO, reemplazo, quitar, acceso público a la imagen, login sin sesión, respaldo/restauración y ACL de almacenamiento.
+
+---
+
+# Revisión de seguridad 1.2.47 — Validación de contenido XLSX frente a temporales PHP
+
+- El controlador conserva la validación de extensión sobre el nombre original proporcionado por `$_FILES['report']['name']`; también comprueba el estado de la carga, tamaño, temporal legible e `is_uploaded_file()` antes de procesar.
+- `DepartmentSplitter` ya no infiere el tipo de archivo a partir del sufijo de la ruta local: una carga HTTP temporal de PHP/IIS puede llamarse `.tmp` aunque su nombre original termine en `.xlsx`.
+- El servicio valida el contenido real mediante `ZipArchive`, limita número de entradas y tamaño expandido, rechaza rutas internas inseguras y requiere la estructura OOXML de libro, relaciones y hoja. La eliminación del chequeo de sufijo no convierte archivos arbitrarios en XLSX aceptados.
+- Se mantienen CSRF, autenticación, control de acceso, prevalidación de empleados, semanas duplicadas y validación independiente en el POST final. No se escribe ni persiste el temporal durante el preflight.
+- No hay cambios en esquema SQLite, rutas de almacenamiento, permisos ni dependencias. La prueba PHP de temporal `.tmp` requiere `ZipArchive` y `DOM` y debe ejecutarse en IIS/PHP 8.5; el entorno local carece de ambas extensiones.
+
+---
+
+# Revisión 1.2.46 — Corrección de colisión DOM en endpoint AJAX XLSX
+
+- El preflight utiliza `form.getAttribute('action')` en vez de `form.action`, porque el formulario contiene un control de entrada llamado `action`. Esto evita que un named property clobbering reemplace la URL con un objeto DOM y origine un POST a una ruta controlada por la conversión implícita del objeto.
+- La URL continúa siendo generada por el servidor a partir de `$_SERVER['SCRIPT_NAME']`, escapada para HTML, y apunta al front controller con `page=upload`. No se acepta una URL de endpoint suministrada por un campo POST ni se introduce un destino externo.
+- Se conserva `credentials: 'same-origin'`, el token CSRF existente, el control de sesión y las comprobaciones server-side para `validate_report` y `process_report`. No se muestran cuerpos HTML de error al usuario; se conservan los metadatos HTTP de diagnóstico.
+- Prueba de regresión: `tests/upload-validation-action-clobber-smoke.js` modela el `form.action` que devuelve `[object HTMLInputElement]` y comprueba que el endpoint se obtiene del atributo string.
+- No cambia autorización, almacenamiento, datos, esquema SQLite ni migraciones. La respuesta HTTP final debe comprobarse en IIS/PHP 8.5.
+
+---
+
+## Revisión 1.2.45 — Destino explícito del preflight XLSX
+
+- El formulario de carga publica al front controller PHP definido por `$_SERVER['SCRIPT_NAME']`; evita que el navegador use como destino implícito la URL del directorio IIS cuando se usa un documento predeterminado.
+- Se conserva la protección CSRF y autenticación del endpoint `validate_report`; no se amplían permisos ni se expone el cuerpo de respuestas HTML al usuario.
+- Prueba estructural añadida para fijar el atributo `action` del formulario. La respuesta HTTP debe verificarse en staging bajo la ruta real de publicación IIS.
+
+# Revisión de seguridad 1.2.44 — Identificador ID y diagnóstico de respuesta XLSX
+
+- El validador reconoce el formato actual `Nombre` + encabezado `ID / Turno` + número de empleado en A de las filas fechadas. Los pares `Nombre`/`ID` explícitos también se aceptan. `IS` se mantiene únicamente para compatibilidad heredada; no se requiere ni se presenta al usuario.
+- La respuesta AJAX continúa exigiendo sesión, CSRF, carga XLSX válida y el análisis de estructura ZIP/OOXML de solo lectura. La validación no crea departamentos, no persiste el archivo temporal y no altera SQLite.
+- Si la respuesta HTTP no es JSON, el navegador solo presenta metadatos de diagnóstico (código HTTP, Content-Type y redirección); no incrusta ni muestra el cuerpo HTML potencialmente sensible.
+- No se cambia la autorización, las rutas, el esquema SQLite ni el mecanismo de prevención de semanas duplicadas. SQLite permanece en esquema 9.
+- El procesamiento final conserva la validación de servidor, independiente del preflight del navegador.
+- Limitación: confirmar lectura integral XLSX y respuesta HTTP bajo IIS/PHP 8.5 con `ZipArchive`, `DOM` y `PDO_SQLite`; el entorno de desarrollo no dispone de esas extensiones.
+
+---
+
+# Revisión de seguridad 1.2.40 — Eliminación permanente y semanas duplicadas
+
+- La acción `delete_run` está incluida en la allowlist administrativa y vuelve a comprobar `Auth::isAdmin()` en el handler. Requiere POST y CSRF; el ID de ejecución se limita a 32 caracteres hexadecimales.
+- El almacenamiento se valida por raíz, nombre esperado y `realpath`; se rechazan enlaces simbólicos y elementos que no sean hijos directos del root. Los artefactos se renombran a cuarentena antes del commit y se restauran si falla la operación SQLite. La purga no sigue enlaces simbólicos.
+- SQLite elimina por cascada la ejecución, referencias de semana, archivos de departamento, auditoría de correo y lotes masivos. La operación se hace dentro de `BEGIN IMMEDIATE` y no se permite si existe un lote masivo reciente (últimas dos horas) sin completar o con el comprobante final en estado `processing`. Los lotes abandonados antiguos dejan de bloquear para siempre.
+- Regeneración, eliminación y reenvíos individuales comparten un archivo de bloqueo privado fuera del directorio del run, para evitar carreras y permitir renombrados en Windows/IIS.
+- El prechequeo de semanas exige sesión, CSRF, XLSX HTTP upload válido y pasa por la misma validación de estructura OOXML; el año ISO y número de semana se derivan de las fechas dentro de cada bloque `Departamento`. El JSON incluye sólo periodos existentes necesarios para mostrar el bloqueo.
+- El servidor vuelve a consultar antes de mover el upload, y `createRun()` comprueba dentro de `BEGIN IMMEDIATE` junto con el insert de claims, impidiendo persistencia duplicada aun si dos peticiones superan el AJAX casi al mismo tiempo.
+- La migración 009 crea `report_run_weeks` con FK `ON DELETE CASCADE`, clave única por run/año/semana e índice de consulta. Permite que coexistan duplicados históricos ya existentes, pero el repositorio impide nuevos y el prechequeo informa de cada registro conflictivo.
+- Riesgo operativo residual: si el proceso cae después del commit pero antes de purgar los nombres de cuarentena, la ejecución ya no aparece en SQLite pero pueden quedar artefactos privados con nombre `.zktimenet-deleting-*`; requieren limpieza administrativa fuera de la aplicación. Si la purga devuelve fallo, se registra en el log privado y la interfaz advierte al administrador.
+- No se pudo ejecutar integración SQLite ni el procesamiento real de un XLSX en este entorno si faltan `pdo_sqlite`, `zip` o `dom`; deben probarse en staging IIS con PHP 8.5.
+
+---
+
+# Revisión de seguridad 1.2.38 — Validación previa de empleados
+
+La validación previa es una operación de solo lectura: exige sesión activa, token CSRF, extensión XLSX y archivo recibido como upload HTTP válido; respeta el límite configurado. El lector reutiliza los validadores de estructura ZIP/OOXML (ZipArchive y DOM con `LIBXML_NONET`) del separador, lee únicamente la primera hoja y no descubre/crea departamentos ni persiste el temporal. Los valores ID/Nombre (y el formato heredado IS) se devuelven como JSON y se insertan en el modal mediante `textContent`, nunca como HTML.
+
+El procesamiento final repite la validación en el servidor antes de crear el identificador de ejecución, copiar el original o persistir filas; no se confía en el resultado AJAX ni en el navegador. El modal bloquea el flujo y obliga a elegir un nuevo archivo corregido. No se incorporan migraciones ni cambios de permisos. SQLite permanece en esquema 8. Riesgo residual: las etiquetas IS/Nombre y los valores asociados en la columna D siguen el formato del reporte ZKTimeNet actual; los cambios del formato XLSX deben acompañarse de pruebas de fixture en staging.
+
+---
+
+# Revisión de seguridad 1.2.36 — Estados explícitos por canal
+
+- La vista del historial es de solo lectura al consultar estados: resuelve los destinatarios desde SQLite y usa `Cache-Control: no-store`. No acepta del cliente direcciones, estado SMTP, canal de entrega, revisión ni ruta de archivo.
+- Los dos canales solo se deciden en el servidor. `department` se usa para envíos individuales y masivos normales; `responsible` solo por el handler administrativo previamente protegido por sesión, allowlist de acciones y CSRF. El canal no se toma de un campo POST.
+- `ReportRepository::updateDelivery()` valida el valor del canal y solo modifica el estado general cuando el canal es `department`. Un envío al responsable no afecta contadores generales ni métricas del histórico.
+- Los skips por ausencia de direcciones, departamento deshabilitado o pendiente de configuración se escriben como eventos `skipped`; no reemplazan un envío SMTP anterior ni se consideran intentos de entrega realizados.
+- Cada evento queda vinculado al ID de archivo y `output_revision`. Al regenerar se incrementa la revisión y los eventos anteriores siguen disponibles para auditoría pero no se usan para afirmar que el archivo actual fue enviado. Esto evita confundir copias anteriores y nuevas.
+- Migración 007 agrega tres campos/indexado sin eliminar contenido. Los registros anteriores se clasifican con los valores por omisión `department` / revisión 1. La clasificación de canales viejos es una limitación explícita: las versiones anteriores no guardaban información que permitiera distinguir de forma fiable el botón de responsable.
+- La dirección actual se valida con `FILTER_VALIDATE_EMAIL`; el envío vuelve a consultar SQLite y revalida estado, permisos, departamento y ruta segura del adjunto antes de enviar.
+- Riesgo residual: un estado `Enviado` representa aceptación SMTP por el servidor de correo, no confirmación de lectura ni entrega final en bandeja del destinatario.
+
+---
+
+
+La versión 1.2.32 agrega una acción POST para enviar un Excel histórico solamente al correo de responsable configurado. La acción requiere sesión administradora y CSRF; el servidor comprueba el rol tanto en la allowlist de acciones como en el handler y en la función de entrega. El navegador solo envía el ID del archivo: el departamento, la dirección del responsable, los destinatarios y la ruta del adjunto se vuelven a resolver en SQLite. La ruta se valida con `realpath()` para exigir que permanezca bajo el directorio privado de exportaciones. No se aceptan correos ni rutas de archivo desde el cliente.
+
+El modo de entrega dedicado construye la lista únicamente con `responsible_email`; no copia los destinatarios generales al campo `To`. Se conserva la exclusión del responsable de `Reply-To`, la entrega individual SMTP, el adjunto histórico y la auditoría mediante `updateDelivery()`. El botón solo se presenta a administradores y para departamentos habilitados, revisados y con responsable configurado; estas condiciones se vuelven a validar en el servidor. El resumen del catálogo es de solo lectura y se calcula con las filas actuales, sin nuevas consultas de escritura ni migraciones. SQLite permanece en esquema 6.
+
+La versión 1.2.33 solo aumenta el tamaño tipográfico del resumen y elimina el contador repetido; no cambia el backend, permisos, datos ni superficie de ataque. La versión 1.2.31 solo modificó estilos de presentación y el orden de enlaces existentes en el menú lateral; no añadió endpoints ni cambió permisos o almacenamiento.
 
 La versión 1.2.30 solo reorganiza la presentación del catálogo de departamentos. El alta/edición continúa usando `save_department`, el control de acceso de la página, CSRF, validación de `DepartmentRepository::save()` y la transacción existente. No crea endpoints nuevos, no acepta identificadores de destinatario ni rutas desde el cliente y no cambia las operaciones de borrado o distribución. Los valores colocados en atributos `data-department-*` se escapan con `Html::escape`; la lista de destinatarios se serializa con `json_encode` usando `JSON_HEX_TAG`, `JSON_HEX_APOS`, `JSON_HEX_QUOT` y `JSON_HEX_AMP` antes del escape HTML. No se exponen contraseñas, claves SMTP ni otros secretos. No hay cambio de esquema SQLite ni ampliación de privilegios.
 
@@ -241,3 +429,6 @@ Pruebas de la versión 1.2.3: `tests/signature-image-smoke.php` valida la resolu
 - Se conserva el control para no deshabilitar al último Administrador activo.
 - Los `<td>` con acciones mantienen `display:table-cell`; los controles se distribuyen dentro de un contenedor interno. Esto evita romper el algoritmo de tabla y no cambia autorización ni datos.
 - No se incorporan dependencias, rutas nuevas, cambios de esquema ni permisos de almacenamiento.
+## 1.2.36
+
+Los cambios de esta versión son de presentación y claridad de trazabilidad. Se mantienen permisos de administrador para el envío exclusivo al responsable, CSRF, consultas preparadas y restricciones de almacenamiento privado. No se agregan rutas ni permisos nuevos. Validar el flujo SMTP en staging.

@@ -1,13 +1,14 @@
 <?php
 use ZkTimeNet\Core\Auth;
 use ZkTimeNet\Core\Html;
+use ZkTimeNet\Repositories\ReportRepository;
 ?>
 <?php
 $isAdmin = Auth::isAdmin();
 $setupComplete = (int) $stats['pending_recipients'] === 0 && (!$isAdmin || $mailer->isConfigured());
 ?>
 <div class="page-heading-row">
-  <div><div class="eyebrow">CENTRO DE OPERACIÓN</div><h2>Panel de control</h2><p class="muted">Carga el reporte general de ZKTimeNet, separa la información y distribuye cada archivo al departamento que corresponde.</p></div>
+  <div><div class="eyebrow">VISTA GENERAL</div><h2>Resumen general</h2><p class="muted">Consulta los indicadores, el estado de la configuración y la actividad reciente de los reportes.</p></div>
   <a class="btn btn-primary" href="index.php?page=upload"><?= Html::icon('process') ?> Procesar reporte</a>
 </div>
 <div class="metric-grid">
@@ -32,7 +33,7 @@ $setupComplete = (int) $stats['pending_recipients'] === 0 && (!$isAdmin || $mail
         <span class="dashboard-guide-icon" aria-hidden="true"><?= Html::icon('calendar') ?></span>
         <div>
           <strong>¿Cómo se calcula la semana?</strong>
-          <p>El sistema obtiene el número de semana y el año a partir de las fechas del reporte. Usa el calendario ISO: cada semana empieza el lunes y termina el domingo. Por ejemplo, del 26 de octubre al 1 de noviembre de 2026 corresponde a la semana 44 de 2026.</p>
+          <p>El sistema obtiene el número de semana y el año a partir de las fechas del reporte. Usa el calendario ISO: cada semana empieza el lunes y termina el domingo. Por ejemplo, del 26 de octubre al 1 de noviembre de 2026 corresponde a la semana 44 de 2026, cuyo código corto es 2644 (YYWW).</p>
         </div>
       </article>
     </div>
@@ -43,7 +44,7 @@ $setupComplete = (int) $stats['pending_recipients'] === 0 && (!$isAdmin || $mail
     <div class="setup-item"><span class="setup-check <?= $stats['pending_recipients'] > 0 ? 'is-pending' : '' ?>"><?= $stats['pending_recipients'] > 0 ? '!' : '✓' ?></span><div><strong>Destinatarios por departamento</strong><small><?= (int) $stats['pending_recipients'] ?> departamentos sin una lista de correo activa.</small></div><a href="index.php?page=departments">Configurar</a></div>
     <?php if ($isAdmin): ?>
       <div class="setup-item"><span class="setup-check <?= !$mailer->isConfigured() ? 'is-pending' : '' ?>"><?= $mailer->isConfigured() ? '✓' : '!' ?></span><div><strong>Conexión SMTP</strong><small><?= $mailer->isConfigured() ? 'Parámetros configurados.' : 'Configura el servidor para habilitar los envíos.' ?></small></div><a href="index.php?page=mail">Configurar</a></div>
-      <div class="setup-item"><span class="setup-check">✓</span><div><strong>Base de datos local</strong><small>SQLite con migraciones controladas y respaldo previo a cambios.</small></div><a href="index.php?page=updates">Ver esquema</a></div>
+      <div class="setup-item"><span class="setup-check">✓</span><div><strong>Base de datos local</strong><small>SQLite con migraciones controladas y respaldo previo a cambios.</small></div><a href="index.php?page=updates">Administrar sistema</a></div>
     <?php endif; ?>
   </section>
 </div>
@@ -52,7 +53,7 @@ $setupComplete = (int) $stats['pending_recipients'] === 0 && (!$isAdmin || $mail
   <?php if ($recentRuns === []): ?><div class="empty-state"><div class="empty-icon">▤</div><strong>Aún no hay reportes procesados</strong><p>Cuando se genere la primera ejecución aparecerá aquí.</p><a class="btn btn-primary btn-small" href="index.php?page=upload"><?= Html::icon('process') ?> Procesar primer reporte</a></div>
   <?php else: ?>
     <div class="table-wrap"><table><thead><tr><th>REPORTE</th><th>PERIODO</th><th>DEPARTAMENTOS</th><th>ENVÍOS</th><th>FECHA</th><th></th></tr></thead><tbody>
-      <?php foreach ($recentRuns as $run): ?><tr><td><strong><?= Html::escape($run['original_filename']) ?></strong><small class="table-sub">ZIP: <?= Html::escape($run['archive_name']) ?></small></td><td>Semana <?= Html::escape($run['week']) ?> / <?= Html::escape($run['iso_year']) ?></td><td><?= (int) $run['departments_count'] ?></td><td><span class="delivery-count"><?= (int) $run['email_sent_count'] ?> enviados</span><?php if ((int) $run['email_failed_count']): ?><small class="status-text-danger"><?= (int) $run['email_failed_count'] ?> fallidos</small><?php endif; ?></td><td><?= Html::escape(date('d/m/Y H:i', strtotime((string) $run['created_at']))) ?></td><td><a class="btn btn-outline btn-small" href="index.php?page=history&run=<?= Html::escape($run['id']) ?>"><?= Html::icon('detail') ?> Detalle</a></td></tr><?php endforeach; ?>
+      <?php foreach ($recentRuns as $run): ?><tr><td><strong><?= Html::escape($run['original_filename']) ?></strong><small class="table-sub">ZIP: <?= Html::escape($run['archive_name']) ?></small></td><td><strong><?= Html::escape(implode(', ', ReportRepository::weekCodesFromRange((string) $run['start_date'], (string) $run['end_date']))) ?></strong><small class="table-sub">ISO <?= Html::escape(implode(', ', ReportRepository::weekPeriodLabelsFromRange((string) $run['start_date'], (string) $run['end_date']))) ?></small></td><td><?= (int) $run['departments_count'] ?></td><td><span class="delivery-count"><?= (int) $run['email_sent_count'] ?> enviados</span><?php if ((int) $run['email_failed_count']): ?><small class="status-text-danger"><?= (int) $run['email_failed_count'] ?> fallidos</small><?php endif; ?></td><td><?= Html::escape(date('d/m/Y H:i', strtotime((string) $run['created_at']))) ?></td><td><a class="btn btn-outline btn-small" href="index.php?page=history&run=<?= Html::escape($run['id']) ?>"><?= Html::icon('detail') ?> Detalle</a></td></tr><?php endforeach; ?>
     </tbody></table></div>
   <?php endif; ?>
 </section>

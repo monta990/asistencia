@@ -5,6 +5,19 @@ use ZkTimeNet\Core\Html;
 $editing = is_array($editingDepartment) ? $editingDepartment : null;
 $recipientLines = $editing ? implode("\n", array_map(static fn (array $r): string => (string) $r['email'], $editing['recipients'])) : '';
 $defaultPosition = count($departmentRows) + 1;
+$departmentTotal = count($departmentRows);
+$departmentsWithoutResponsible = 0;
+$departmentsEnabled = 0;
+foreach ($departmentRows as $departmentSummaryRow) {
+    if (trim((string) ($departmentSummaryRow['responsible_email'] ?? '')) === '') {
+        $departmentsWithoutResponsible++;
+    }
+    if ((int) ($departmentSummaryRow['enabled'] ?? 0) === 1) {
+        $departmentsEnabled++;
+    }
+}
+$departmentsWithResponsible = $departmentTotal - $departmentsWithoutResponsible;
+$departmentsDisabled = $departmentTotal - $departmentsEnabled;
 ?>
 <div class="page-heading-row">
   <div>
@@ -16,9 +29,15 @@ $defaultPosition = count($departmentRows) + 1;
 </div>
 
 <section class="panel department-list-panel department-list-panel-wide">
-  <div class="panel-header">
-    <div><div class="eyebrow">DEPARTAMENTOS CONFIGURADOS</div><h3>Catálogo de distribución</h3></div>
-    <span class="count-bubble"><?= count($departmentRows) ?></span>
+  <div class="panel-header department-catalog-header">
+    <div class="department-catalog-title"><div class="eyebrow">DEPARTAMENTOS CONFIGURADOS</div><h3>Catálogo de distribución</h3></div>
+    <div class="department-summary" aria-label="Resumen de departamentos">
+      <span class="department-summary-item"><strong><?= $departmentsWithoutResponsible ?></strong> sin responsables</span>
+      <span class="department-summary-item"><strong><?= $departmentsWithResponsible ?></strong> con responsables</span>
+      <span class="department-summary-item department-summary-enabled"><strong><?= $departmentsEnabled ?></strong> habilitados</span>
+      <span class="department-summary-item department-summary-disabled"><strong><?= $departmentsDisabled ?></strong> deshabilitados</span>
+      <span class="department-summary-total">Total de departamentos: <strong><?= $departmentTotal ?></strong></span>
+    </div>
   </div>
   <?php if ($departmentRows === []): ?>
     <div class="empty-state"><strong>No hay departamentos configurados</strong><p>Agrega un departamento para definir sus destinatarios.</p></div>

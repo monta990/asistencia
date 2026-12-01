@@ -13,8 +13,9 @@ $nav = [
 if (Auth::isAdmin()) {
     $nav['mail'] = ['Correo y plantillas', 'mail', 'Configuración'];
     $nav['branding'] = ['Identidad visual', 'palette', 'Configuración'];
+    $nav['report_settings'] = ['Configuración de reportes', 'report', 'Configuración'];
     $nav['users'] = ['Usuarios', 'users', 'Administración'];
-    $nav['updates'] = ['Actualizaciones', 'refresh', 'Sistema'];
+    $nav['updates'] = ['Administración del sistema', 'configure', 'Sistema'];
 }
 $userName = (string) ($user['name'] ?? 'Usuario');
 $initial = 'U';
@@ -29,11 +30,12 @@ $roleLabel = ($user['role'] ?? '') === 'admin' ? 'Administrador' : 'Nominista';
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#006ECA">
+  <?php if ($brandFaviconAvailable): ?><link rel="icon" href="<?= Html::escape($brandFaviconUrl) ?>" type="<?= Html::escape($brandFavicon['mime']) ?>" sizes="<?= Html::escape($brandFavicon['mime'] === 'image/x-icon' ? 'any' : ($brandFavicon['width'] . 'x' . $brandFavicon['height'])) ?>"><?php else: ?><link rel="icon" href="data:," ><?php endif; ?>
   <title><?= Html::escape($pageTitle) ?> | <?= Html::escape($branding['company_name']) ?></title>
-  <script src="assets/theme.js?v=1.2.31"></script>
-  <link rel="stylesheet" href="assets/app.css?v=1.2.31">
-  <link rel="stylesheet" href="assets/theme.css?v=1.2.31">
-  <script src="assets/app.js?v=1.2.31" defer></script>
+  <script src="assets/theme.js?v=1.2.59"></script>
+  <link rel="stylesheet" href="assets/app.css?v=1.2.59">
+  <link rel="stylesheet" href="assets/theme.css?v=1.2.59">
+  <script src="assets/app.js?v=1.2.59" defer></script>
 </head>
 <body class="app-body">
 <div class="app-shell">
@@ -125,7 +127,8 @@ $roleLabel = ($user['role'] ?? '') === 'admin' ? 'Administrador' : 'Nominista';
       <div class="help-topic"><h3>Revisar y enviar reportes</h3><p>En <strong>Historial</strong>, abre una ejecución para descargar el ZIP o un Excel individual. Puedes enviar un departamento o usar <strong>Enviar a todos</strong>. Los departamentos deshabilitados, pendientes o sin correo se conservan en el ZIP, pero no reciben correo.</p></div>
       <div class="help-topic"><h3>Configurar departamentos</h3><p>En <strong>Departamentos</strong>, revisa la etiqueta exacta de ZKTimeNet, el nombre, responsable y correos destinatarios. El responsable también recibe su Excel; su correo se excluye de «Responder a».</p></div>
       <div class="help-topic"><h3>Correo e identidad</h3><p>En <strong>Correo y plantillas</strong> configura SMTP, el asunto, mensaje, pie e imagen de firma. En <strong>Identidad visual</strong> puedes cambiar el nombre y los textos de la aplicación.</p></div>
-      <div class="help-topic"><h3>Usuarios y actualizaciones</h3><p>En <strong>Usuarios</strong> crea cuentas y asigna Administrador o Nominista. Usa <strong>Actualizaciones</strong> para aplicar migraciones del sistema; respalda SQLite y la llave privada antes de actualizar.</p></div>
+      <div class="help-topic"><h3>Configuración de reportes</h3><p>Activa o desactiva el cálculo automático de puntualidad. Cuando está activo, los minutos tarde aparecen en rojo y los minutos de anticipación en verde.</p></div>
+      <div class="help-topic"><h3>Usuarios y administración del sistema</h3><p>En <strong>Usuarios</strong> crea cuentas y asigna Administrador o Nominista. En <strong>Administración del sistema</strong> configura la zona horaria, revisa el estado de la aplicación, aplica actualizaciones y administra respaldos y recuperación.</p></div>
       <div class="help-topic"><h3>Tu cuenta</h3><p>Pulsa tu nombre en la parte superior para cambiar tu propia contraseña. No compartas tus credenciales.</p></div>
     <?php else: ?>
       <div class="help-role-label">Tu perfil: Nominista</div>

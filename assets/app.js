@@ -19,7 +19,14 @@
     const file = fileInput.files && fileInput.files[0];
     fileName.textContent = file ? `${file.name} · ${(file.size / 1024 / 1024).toFixed(2)} MB` : 'Ningún archivo seleccionado';
   };
-  if (fileInput) fileInput.addEventListener('change', updateFileName);
+  if (fileInput) fileInput.addEventListener('change', () => {
+    const uploadForm = fileInput.closest('form');
+    if (uploadForm) {
+      delete uploadForm.dataset.employeeValidationPassed;
+      delete uploadForm.dataset.employeeValidationRunning;
+    }
+    updateFileName();
+  });
   if (dropzone && fileInput) {
     ['dragenter', 'dragover'].forEach((name) => dropzone.addEventListener(name, (event) => { event.preventDefault(); dropzone.classList.add('is-dragover'); }));
     ['dragleave', 'drop'].forEach((name) => dropzone.addEventListener(name, (event) => { event.preventDefault(); dropzone.classList.remove('is-dragover'); }));
@@ -73,9 +80,56 @@
     updateBrandLogoPreview();
   });
 
+  // Vista previa y eliminación del favicon antes de guardar la identidad visual.
+  const brandFaviconInput = document.querySelector('[data-brand-favicon-input]');
+  const brandFaviconPreview = document.querySelector('[data-brand-favicon-preview]');
+  const brandFaviconFallback = document.querySelector('[data-brand-favicon-fallback]');
+  const brandFaviconRemove = document.querySelector('[data-brand-favicon-remove]');
+  const savedBrandFaviconSrc = brandFaviconPreview ? (brandFaviconPreview.getAttribute('src') || '') : '';
+  let brandFaviconObjectUrl = null;
+  const updateBrandFaviconPreview = () => {
+    if (brandFaviconObjectUrl) {
+      URL.revokeObjectURL(brandFaviconObjectUrl);
+      brandFaviconObjectUrl = null;
+    }
+    const selectedFavicon = brandFaviconInput && brandFaviconInput.files ? brandFaviconInput.files[0] : null;
+    if (selectedFavicon && brandFaviconPreview && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      brandFaviconObjectUrl = URL.createObjectURL(selectedFavicon);
+      brandFaviconPreview.src = brandFaviconObjectUrl;
+      brandFaviconPreview.hidden = false;
+      if (brandFaviconFallback) brandFaviconFallback.hidden = true;
+      if (brandFaviconRemove) brandFaviconRemove.checked = false;
+      return;
+    }
+    if (brandFaviconRemove && brandFaviconRemove.checked) {
+      if (brandFaviconPreview) brandFaviconPreview.hidden = true;
+      if (brandFaviconFallback) brandFaviconFallback.hidden = false;
+      return;
+    }
+    if (brandFaviconPreview) {
+      if (savedBrandFaviconSrc) {
+        brandFaviconPreview.src = savedBrandFaviconSrc;
+        brandFaviconPreview.hidden = false;
+        if (brandFaviconFallback) brandFaviconFallback.hidden = true;
+      } else {
+        brandFaviconPreview.hidden = true;
+        if (brandFaviconFallback) brandFaviconFallback.hidden = false;
+      }
+    }
+  };
+  if (brandFaviconInput) brandFaviconInput.addEventListener('change', updateBrandFaviconPreview);
+  if (brandFaviconRemove) brandFaviconRemove.addEventListener('change', () => {
+    if (brandFaviconRemove.checked && brandFaviconInput) brandFaviconInput.value = '';
+    updateBrandFaviconPreview();
+  });
+
   document.querySelectorAll('[data-submit-loading]').forEach((button) => {
     const form = button.closest('form');
-    if (form) form.addEventListener('submit', () => { button.disabled = true; setButtonText(button, 'Procesando reporte…'); });
+    if (form) form.addEventListener('submit', () => {
+      if (form.classList.contains('upload-form') && form.dataset.employeeValidationRunning === '1') return;
+      button.disabled = true;
+      setButtonText(button, 'Procesando reporte…');
+    });
   });
   let lastTemplateField = null;
   document.querySelectorAll('input[name="subject_template"],textarea[name="body_template"],textarea[name="footer_template"]').forEach((field) => field.addEventListener('focus', () => { lastTemplateField = field; }));
@@ -184,6 +238,257 @@
     }
   };
 
+  const employeeValidationModal = document.querySelector('#employee-department-modal');
+  const employeeValidationSummary = employeeValidationModal?.querySelector('[data-employee-validation-summary]');
+  const employeeValidationRows = employeeValidationModal?.querySelector('[data-employee-validation-rows]');
+  const employeeValidationTableWrap = employeeValidationModal?.querySelector('[data-employee-validation-table-wrap]');
+  const employeeValidationError = employeeValidationModal?.querySelector('[data-employee-validation-error]');
+  const employeeValidationTruncated = employeeValidationModal?.querySelector('[data-employee-validation-truncated]');
+  const employeeValidationGuidance = employeeValidationModal?.querySelector('[data-employee-validation-guidance]');
+  let employeeValidationRequiresReplacement = false;
+  const closeEmployeeValidation = () => {
+    if (!employeeValidationModal) return;
+    employeeValidationModal.hidden = true;
+    employeeValidationModal.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('modal-open');
+    if (employeeValidationRequiresReplacement && fileInput) {
+      fileInput.value = '';
+      updateFileName();
+    }
+    employeeValidationRequiresReplacement = false;
+    const uploadButton = document.querySelector('.upload-form [data-submit-loading]');
+    if (uploadButton) {
+      uploadButton.disabled = false;
+      setButtonText(uploadButton, 'Procesar reporte');
+    }
+    fileInput?.focus();
+  };
+  const openEmployeeValidation = (payload, requiresReplacement = false) => {
+    if (!employeeValidationModal) return;
+    employeeValidationRequiresReplacement = requiresReplacement;
+    const employees = Array.isArray(payload.employees) ? payload.employees : [];
+    const total = Number(payload.total_unassigned || employees.length);
+    if (employeeValidationSummary) {
+      employeeValidationSummary.textContent = payload.error
+        ? 'No fue posible completar la validación del archivo.'
+        : `Se encontraron ${total} empleado(s) sin departamento asignado. Debes corregir su departamento antes de procesar el archivo.`;
+    }
+    if (employeeValidationGuidance) {
+      employeeValidationGuidance.textContent = payload.error
+        ? 'No se procesó el XLSX. Revisa el mensaje, corrige el problema e intenta nuevamente.'
+        : 'Corrige la asignación del departamento en ZKTimeNet, vuelve a exportar el archivo XLSX y selecciónalo nuevamente. No se generó ningún reporte ni se creó una ejecución en el historial.';
+    }
+    if (employeeValidationError) {
+      employeeValidationError.hidden = !payload.error;
+      employeeValidationError.textContent = payload.error || '';
+    }
+    if (employeeValidationRows) {
+      employeeValidationRows.replaceChildren();
+      employees.forEach((employee, index) => {
+        const row = document.createElement('tr');
+        [String(index + 1), String(employee.employee_number || '—'), String(employee.name || '—'), String(employee.row || '—')].forEach((value) => {
+          const cell = document.createElement('td');
+          cell.textContent = value;
+          row.appendChild(cell);
+        });
+        employeeValidationRows.appendChild(row);
+      });
+    }
+    if (employeeValidationTableWrap) employeeValidationTableWrap.hidden = Boolean(payload.error) || employees.length === 0;
+    if (employeeValidationTruncated) {
+      employeeValidationTruncated.hidden = !payload.truncated;
+      employeeValidationTruncated.textContent = payload.truncated
+        ? `Se muestran los primeros ${employees.length} registros de ${total}. Corrige todos los empleados que no tengan departamento asignado.`
+        : '';
+    }
+    employeeValidationModal.hidden = false;
+    employeeValidationModal.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('modal-open');
+    employeeValidationModal.querySelector('[data-employee-validation-close]')?.focus();
+  };
+  employeeValidationModal?.querySelectorAll('[data-employee-validation-close]').forEach((button) => button.addEventListener('click', closeEmployeeValidation));
+  employeeValidationModal?.addEventListener('click', (event) => {
+    if (event.target === employeeValidationModal) closeEmployeeValidation();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (!employeeValidationModal || employeeValidationModal.hidden) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeEmployeeValidation();
+      return;
+    }
+    if (event.key === 'Tab') {
+      const focusable = Array.from(employeeValidationModal.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled),[tabindex="0"]'));
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+  });
+
+  const duplicateWeekModal = document.querySelector('#duplicate-week-modal');
+  const duplicateWeekRows = duplicateWeekModal?.querySelector('[data-duplicate-week-rows]');
+  const duplicateWeekSummary = duplicateWeekModal?.querySelector('[data-duplicate-week-summary]');
+  const closeDuplicateWeekModal = () => {
+    if (!duplicateWeekModal) return;
+    duplicateWeekModal.hidden = true;
+    duplicateWeekModal.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('modal-open');
+    if (fileInput) {
+      fileInput.value = '';
+      updateFileName();
+      fileInput.focus();
+    }
+    const uploadButton = document.querySelector('.upload-form [data-submit-loading]');
+    if (uploadButton) {
+      uploadButton.disabled = false;
+      setButtonText(uploadButton, 'Procesar reporte');
+    }
+  };
+  const openDuplicateWeekModal = (conflicts) => {
+    if (!duplicateWeekModal || !duplicateWeekRows) return;
+    const rows = Array.isArray(conflicts) ? conflicts : [];
+    duplicateWeekRows.replaceChildren();
+    rows.forEach((conflict) => {
+      const row = document.createElement('tr');
+      [String(conflict.week_code || `${String(conflict.iso_year || '').slice(-2)}${String(conflict.week || '').padStart(2, '0')}`), `Semana ${Number(conflict.week || 0)} de ${String(conflict.iso_year || '—')}`, String(conflict.original_filename || 'Reporte existente'), String(conflict.created_at || '—')].forEach((value) => {
+        const cell = document.createElement('td');
+        cell.textContent = value;
+        row.appendChild(cell);
+      });
+      duplicateWeekRows.appendChild(row);
+    });
+    if (duplicateWeekSummary) {
+      duplicateWeekSummary.textContent = `Se detectaron ${rows.length} coincidencia(s) con semanas que ya están registradas. No se procesará este archivo.`;
+    }
+    duplicateWeekModal.hidden = false;
+    duplicateWeekModal.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('modal-open');
+    duplicateWeekModal.querySelector('[data-duplicate-week-close]')?.focus();
+  };
+  duplicateWeekModal?.querySelectorAll('[data-duplicate-week-close]').forEach((button) => button.addEventListener('click', closeDuplicateWeekModal));
+  duplicateWeekModal?.addEventListener('click', (event) => {
+    if (event.target === duplicateWeekModal) closeDuplicateWeekModal();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (!duplicateWeekModal || duplicateWeekModal.hidden) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeDuplicateWeekModal();
+      return;
+    }
+    if (event.key === 'Tab') {
+      const focusable = Array.from(duplicateWeekModal.querySelectorAll('button:not(:disabled),a[href],[tabindex="0"]'));
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+  });
+
+  const validateUploadBeforeProcessing = async (form, submitter) => {
+    const button = form.querySelector('[data-submit-loading]');
+    const selectedFile = fileInput?.files?.[0];
+    if (!selectedFile) return;
+    form.dataset.employeeValidationRunning = '1';
+    form.__employeeValidationSubmitter = submitter instanceof HTMLButtonElement ? submitter : button;
+    if (operationOverlay) {
+      const title = operationOverlay.querySelector('[data-operation-title]');
+      const message = operationOverlay.querySelector('[data-operation-message]');
+      const detail = operationOverlay.querySelector('[data-operation-detail]');
+      if (title) title.textContent = 'Validando empleados del reporte';
+      if (message) message.textContent = 'Estamos comprobando que cada empleado tenga un departamento asignado.';
+      if (detail) detail.textContent = 'El archivo no se procesará hasta terminar esta validación.';
+      operationOverlay.hidden = false;
+      operationOverlay.setAttribute('aria-hidden', 'false');
+      document.body.classList.add('modal-open');
+    }
+    try {
+      const body = new FormData(form);
+      body.set('action', 'validate_report');
+      // The upload form contains a hidden input named "action". Reading form.action
+      // can therefore return that HTMLInputElement instead of the action URL.
+      // getAttribute() reads the actual HTML attribute and avoids this DOM clobbering.
+      const validationUrl = form.getAttribute('action') || window.location.href;
+      const response = await fetch(validationUrl, {
+        method: 'POST',
+        body,
+        credentials: 'same-origin',
+        headers: {'Accept': 'application/json'}
+      });
+      const responseText = await response.text();
+      let result;
+      try {
+        result = JSON.parse(responseText);
+      } catch (_) {
+        const responseType = response.headers.get('content-type') || 'Content-Type no informado';
+        const diagnostics = [`HTTP ${response.status}`, responseType];
+        if (response.redirected) diagnostics.push('la solicitud terminó en una redirección');
+        throw new Error(`El servidor no devolvió JSON al validar el XLSX (${diagnostics.join(' · ')}). Revisa la respuesta de IIS/PHP.`);
+      }
+      if (!response.ok || !result || result.ok !== true) {
+        throw new Error(String(result?.error || 'No fue posible validar el XLSX. El reporte no se procesó.'));
+      }
+      if (result.has_unassigned) {
+        if (operationOverlay) {
+          operationOverlay.hidden = true;
+          operationOverlay.setAttribute('aria-hidden', 'true');
+        }
+        document.body.classList.remove('modal-open');
+        if (button) { button.disabled = false; setButtonText(button, 'Procesar reporte'); }
+        form.dataset.employeeValidationRunning = '0';
+        openEmployeeValidation(result, true);
+        return;
+      }
+      if (Number(result.checked || 0) < 1) throw new Error('No se identificaron empleados mediante la estructura ID/Nombre del XLSX. El reporte no se procesó.');
+      if (result.has_duplicate_weeks) {
+        if (operationOverlay) {
+          operationOverlay.hidden = true;
+          operationOverlay.setAttribute('aria-hidden', 'true');
+        }
+        document.body.classList.remove('modal-open');
+        form.dataset.employeeValidationRunning = '0';
+        openDuplicateWeekModal(result.duplicate_weeks || []);
+        return;
+      }
+      form.dataset.employeeValidationPassed = '1';
+      form.dataset.employeeValidationRunning = '0';
+      if (operationOverlay) {
+        operationOverlay.hidden = true;
+        operationOverlay.setAttribute('aria-hidden', 'true');
+      }
+      document.body.classList.remove('modal-open');
+      const originalSubmitter = form.__employeeValidationSubmitter;
+      if (typeof form.requestSubmit === 'function') {
+        if (originalSubmitter instanceof HTMLButtonElement && originalSubmitter.form === form) form.requestSubmit(originalSubmitter);
+        else form.requestSubmit();
+      } else {
+        form.submit();
+      }
+    } catch (error) {
+      if (operationOverlay) {
+        operationOverlay.hidden = true;
+        operationOverlay.setAttribute('aria-hidden', 'true');
+      }
+      document.body.classList.remove('modal-open');
+      form.dataset.employeeValidationRunning = '0';
+      if (button) { button.disabled = false; setButtonText(button, 'Procesar reporte'); }
+      openEmployeeValidation({error: error instanceof Error ? error.message : 'No fue posible validar el XLSX. El reporte no se procesó.'}, false);
+    }
+  };
+
   document.addEventListener('submit', (event) => {
     const form = event.target;
     if (!(form instanceof HTMLFormElement)) return;
@@ -192,6 +497,16 @@
       return;
     }
     if (event.submitter) form.__zkSubmitter = event.submitter;
+    if (form.classList.contains('upload-form')) {
+      if (form.dataset.employeeValidationPassed === '1') {
+        delete form.dataset.employeeValidationPassed;
+      } else {
+        event.preventDefault();
+        if (form.dataset.employeeValidationRunning === '1') return;
+        void validateUploadBeforeProcessing(form, event.submitter || document.activeElement);
+        return;
+      }
+    }
     if (form.hasAttribute('data-confirm') && !approvedSubmissions.has(form)) {
       event.preventDefault();
       openConfirmation(form, event.submitter || document.activeElement);
