@@ -1,3 +1,13 @@
+# ZKTimeNet Personal Framework 1.2.66 — IIS / sin Composer
+
+La versión 1.2.66 mantiene XLSX como único formato de entrada y genera un PDF independiente por departamento, además de un ZIP general. El XLSX original se conserva en almacenamiento privado para regeneraciones históricas. Los PDF incluyen paginación «Página N de X», nombres con caracteres españoles, metadatos del usuario que generó el reporte y protección AES-256.
+
+En **Administración del sistema → Permisos y restricciones de PDF**, los administradores configuran impresión normal y de alta calidad, copia, modificación, anotaciones, formularios, accesibilidad, ensamblado de páginas y contraseña opcional de apertura. La copia y extracción accesible quedan permitidas por defecto. La contraseña se cifra con la llave privada `app.key`.
+
+SQLite utiliza el esquema 10 e incluye la migración `010_pdf_security_settings.php`. Requiere PHP 8.5+, PDO_SQLite, ZIP, DOM y OpenSSL. No requiere Composer, Office ni LibreOffice. Consulta `HANDOFF.md`, `INSTALL.md`, `CHANGELOG.md` y `SECURITY-REVIEW.md`.
+
+---
+
 # ZKTimeNet Personal Framework 1.2.59 — IIS / sin Composer
 
 La versión 1.2.59 corrige la generación de la leyenda de puntualidad al final de cada Excel departamental. Cuando `settings.reports.calculate_late_early` está activado, agrega `Instrucciones:`, `Tiempo tarde en rojo` (rojo) y `Tiempo antes en verde` (verde), inmediatamente antes de `Realizado por:`. La inserta de forma explícita, por lo que ya no depende de que la plantilla TimeCardReport incluya esa fila. Si la opción está desactivada, no la agrega y mantiene intactos los valores/estilos originales de la columna.

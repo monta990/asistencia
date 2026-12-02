@@ -1,3 +1,10 @@
+
+## 010_pdf_security_settings.php — SQLite esquema 10
+
+- Inserta la política PDF inicial en `settings` con `ON CONFLICT DO NOTHING`, sin sobrescribir una configuración existente.
+- Los valores iniciales permiten impresión normal/alta resolución, copiar contenido y extracción accesible; restringen edición, anotaciones, formularios y ensamblado de páginas.
+- La contraseña de apertura se almacena en forma cifrada en `open_password_encrypted`; el cifrado depende de `private/app.key`.
+- La migración no requiere cambios de datos de usuarios, departamentos ni ejecuciones existentes.
 # Convenciones de migraciones SQLite
 
 1. **No edites ni renombres una migración aplicada.** `001_initial.php` es inmutable una vez instalada la aplicación.

@@ -1,3 +1,15 @@
+# Revisión de seguridad — 1.2.66
+
+- La política de permisos PDF se guarda en SQLite y solo puede modificarse con rol administrador, POST y token CSRF.
+- La contraseña opcional de apertura se cifra con AES-256-GCM mediante `app.key`; el panel nunca devuelve ni muestra el secreto. No debe perderse la llave privada.
+- El motor PDF utiliza AES-256 (Standard Security Handler R5). La contraseña de propietario se genera aleatoriamente por documento y no se guarda.
+- El autor se toma de la identidad autenticada que ejecutó el reporte; la regeneración conserva esa atribución original.
+- Las restricciones PDF son permisos aplicados por lectores compatibles, no DRM. Un software especializado puede ignorarlas. No equivalen a una firma digital ni a un control de acceso al archivo.
+- La carga XLSX y las rutas temporales siguen siendo privadas. Los PDF y ZIP se guardan fuera del DocumentRoot y se sirven tras autenticación y comprobación de ruta.
+- Validar en staging IIS/PHP 8.5 con extensiones `pdo_sqlite`, `zip`, `dom` y `openssl`, especialmente creación, regeneración, descarga y SMTP.
+
+---
+
 # Revisión de seguridad 1.2.59 — Generación explícita de leyenda XLSX
 
 - El nuevo contenido de la leyenda es texto estático definido por el servidor: no incorpora datos del usuario ni contenido del libro fuente.
