@@ -1,4 +1,6 @@
 'use strict';
+
+const release = require('./helpers/release');
 const fs = require('node:fs');
 const path = require('node:path');
 const root = path.join(__dirname, '..');
@@ -11,7 +13,7 @@ const validator = read('src/Services/EmployeeDepartmentValidator.php');
 const upload = read('views/pages/upload.php');
 const js = read('assets/app.js');
 const layout = read('views/layout.php');
-assert(version.includes("VERSION = '1.2.59'") && version.includes('SCHEMA_TARGET = 9'), 'preflight release must be 1.2.59 and retain schema 9');
+release.assertReleaseMetadata();
 assert(index.includes("=== 'validate_report'") && index.includes('validateEmployeeDepartments($temporary)'), 'server-side preflight endpoint must exist');
 assert(index.includes('case \'process_report\'') && index.indexOf('validateEmployeeDepartments($temporary)', index.indexOf("case 'process_report'")) < index.indexOf('$runId = bin2hex(random_bytes(16))', index.indexOf("case 'process_report'")), 'normal processing must revalidate before creating a run');
 assert(splitter.includes('EmployeeDepartmentValidator::analyze($employeeRows)'), 'XLSX parser must pass source rows to the pure employee validator');
@@ -23,5 +25,5 @@ assert(js.includes("body.set('action', 'validate_report')") && js.includes("form
 assert(js.includes('HTTP ${response.status}') && js.includes('Content-Type no informado') && js.includes('solicitud terminó en una redirección'), 'non-JSON responses must expose HTTP/content-type/redirect diagnostics');
 assert(js.includes('employee.employee_number') && js.includes('employee.name') && js.includes('cell.textContent = value'), 'employee values must be rendered as safe text nodes');
 assert(js.includes('if (result.has_unassigned)') && js.includes('openEmployeeValidation(result, true)'), 'unassigned employees must block and show the modal');
-assert(layout.includes('assets/app.js?v=1.2.59') && layout.includes('assets/app.css?v=1.2.59'), 'static assets must use the new cache key');
+assert(layout.includes(release.assetCacheKey('app.js')) && layout.includes(release.assetCacheKey('app.css')), 'static assets must use the new cache key');
 console.log('OK: employee department preflight, blocking modal and direct-POST server guard.');

@@ -1,4 +1,6 @@
 'use strict';
+
+const release = require('./helpers/release');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -10,7 +12,7 @@ const html = read('src/Core/Html.php');
 const updates = read('views/pages/updates.php');
 const partial = read('views/pages/system_settings.php');
 const version = read('src/Core/Version.php');
-assert.match(version, /VERSION\s*=\s*'1\.2\.59'/, 'release version must be 1.2.59');
+release.assertReleaseMetadata();
 assert.ok(layout.includes("$nav['updates'] = ['Administración del sistema', 'configure', 'Sistema']"), 'system navigation label must be scalable and descriptive');
 assert.ok(!layout.includes("$nav['system_settings']"), 'general settings must no longer have a separate navigation item');
 assert.ok(layout.includes("$nav['report_settings'] = ['Configuración de reportes', 'report', 'Configuración']"), 'report settings must use a dedicated icon');

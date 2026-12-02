@@ -1,4 +1,6 @@
 'use strict';
+
+const release = require('./helpers/release');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -12,9 +14,9 @@ const index = read('index.php');
 const version = read('src/Core/Version.php');
 const layout = read('views/layout.php');
 
-assert.match(version, /VERSION\s*=\s*'1\.2\.59'/, 'application version must be 1.2.59');
+release.assertReleaseMetadata();
 for (const asset of ['theme.js', 'app.css', 'theme.css', 'app.js']) {
-  assert.ok(layout.includes(`assets/${asset}?v=1.2.59`), `${asset} cache key must be bumped`);
+  assert.ok(layout.includes(release.assetCacheKey(asset)), `${asset} cache key must be bumped`);
 }
 assert.match(view, /data-department-create aria-haspopup="dialog" aria-controls="department-modal"/, 'department creation must use an accessible modal trigger');
 assert.match(view, /data-department-edit aria-haspopup="dialog" aria-controls="department-modal"/, 'department editing must use an accessible table action');

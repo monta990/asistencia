@@ -1,4 +1,6 @@
 'use strict';
+
+const release = require('./helpers/release');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -7,16 +9,15 @@ const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
 
 const js = read('assets/app.js');
 const upload = read('views/pages/upload.php');
-const version = read('src/Core/Version.php');
 const layout = read('views/layout.php');
 
-assert.match(version, /VERSION\s*=\s*'1\.2\.59'/, 'application must be 1.2.59');
+release.assertReleaseMetadata();
 assert.match(upload, /<input[^>]+name="action"[^>]+value="process_report"/, 'upload form must retain its hidden action field');
 assert.match(upload, /action="<\?= Html::escape\(\$uploadAction\) \?>\?page=upload"/, 'upload form must have an explicit front-controller URL');
 assert.match(js, /const validationUrl = form\.getAttribute\('action'\) \|\| window\.location\.href;/, 'preflight must read the actual action attribute, not the clobbered DOM property');
 assert.match(js, /fetch\(validationUrl,\s*\{/, 'preflight fetch must use the resolved string URL');
 assert.doesNotMatch(js, /fetch\(form\.action\s*\|\|/, 'preflight must never use form.action while name="action" exists');
-assert.match(layout, /assets\/app\.js\?v=1\.2\.59/, 'layout must bust the old JavaScript cache');
+assert.ok(layout.includes(release.assetCacheKey('app.js')), 'layout must use the current JavaScript cache key');
 
 // Model the browser collision shown in the user's DevTools capture:
 // the named child control shadows the native form.action property.

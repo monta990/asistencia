@@ -1,4 +1,6 @@
 'use strict';
+
+const release = require('./helpers/release');
 const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
@@ -16,7 +18,7 @@ const js = read('assets/app.js');
 const deletion = read('src/Services/RunArtifactDeletion.php');
 const layout = read('views/layout.php');
 
-assert(version.includes("VERSION = '1.2.59'") && version.includes('SCHEMA_TARGET = 9'), 'release must be 1.2.59 and schema 9');
+release.assertReleaseMetadata();
 assert(migration.includes('CREATE TABLE report_run_weeks') && migration.includes('REFERENCES report_runs(id) ON DELETE CASCADE'), 'week registry must cascade when the report run is deleted');
 assert(migration.includes('CREATE INDEX idx_report_run_weeks_lookup') && migration.includes('idx_bulk_mail_batches_run_activity') && migration.includes('INSERT OR IGNORE INTO report_run_weeks'), 'migration must index and backfill every previous run week');
 assert(splitter.includes("$label === 'departamento'") && splitter.includes("format('o-W')") && splitter.includes("'week_keys' => array_values($weekKeys)") && splitter.includes('supera el máximo permitido de 370 días'), 'XLSX preflight and split must extract normalized ISO year/week keys with bounded date ranges');
@@ -35,8 +37,8 @@ assert(deletion.includes('is_link($original)') && deletion.includes('dirname($re
 assert(history.includes('Auth::isAdmin()') && history.includes('name="action" value="delete_run"') && history.includes('name="_token"') && history.includes('Eliminar permanentemente'), 'history list must expose a confirmed CSRF-protected delete action only to admins');
 assert(upload.includes('duplicate-week-modal') && upload.includes('data-duplicate-week-rows'), 'upload page must show a duplicate-week blocking modal');
 assert(js.includes('result.has_duplicate_weeks') && js.includes('openDuplicateWeekModal(result.duplicate_weeks || [])'), 'client preflight must block duplicate weeks before final POST');
-assert(layout.includes('assets/app.js?v=1.2.59') && layout.includes('assets/app.css?v=1.2.59'), 'assets must use the release cache key');
+assert(layout.includes(release.assetCacheKey('app.js')) && layout.includes(release.assetCacheKey('app.css')), 'assets must use the release cache key');
 assert(controller.includes('$reports->all(200)'), 'history list must expose older run records for administrative deletion');
-assert(read('login.php').includes('theme.js?v=1.2.59') && read('install.php').includes('app.css?v=1.2.59'), 'login and installer assets must use the release cache key');
+assert(read('login.php').includes(release.assetCacheKey('theme.js')) && read('install.php').includes(release.assetCacheKey('app.css')), 'login and installer assets must use the release cache key');
 
 console.log('OK: permanent admin run deletion, file/audit cleanup, ISO-week migration/backfill, preflight and atomic duplicate prevention.');

@@ -1,4 +1,6 @@
 'use strict';
+
+const release = require('./helpers/release');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -7,11 +9,10 @@ const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
 
 const splitter = read('src/Services/DepartmentSplitter.php');
 const index = read('index.php');
-const version = read('src/Core/Version.php');
 const uploadView = read('views/pages/upload.php');
 const layout = read('views/layout.php');
 
-assert.match(version, /VERSION\s*=\s*'1\.2\.59'/, 'release must be 1.2.59');
+release.assertReleaseMetadata();
 assert.ok(uploadView.includes('type="file" name="report" accept=".xlsx,'), 'upload input must continue to accept XLSX files');
 const preflightStart = index.indexOf("=== 'validate_report'");
 const processStart = index.indexOf("case 'process_report'");
@@ -26,7 +27,7 @@ assert.doesNotMatch(splitter, /El reporte debe estar en formato XLSX/, 'service 
 assert.match(splitter, /\$source->open\(\$inputFile, ZipArchive::RDONLY\)/, 'service must open the actual uploaded package');
 assert.match(splitter, /validateArchive\(\$source\)/, 'service must validate ZIP structure and archive limits');
 assert.match(splitter, /resolveWorksheetPath\(\$source\)/, 'service must validate actual OOXML workbook/worksheet structure');
-assert.match(layout, /assets\/app\.js\?v=1\.2\.59/, 'static JavaScript cache key must be refreshed');
+assert.ok(layout.includes(release.assetCacheKey('app.js')), 'static JavaScript cache key must match the current application version');
 
 // Model the Windows/IIS upload path: PHP supplies a random temporary .tmp path,
 // while the original client filename remains report.xlsx and is validated by index.php.

@@ -1,5 +1,7 @@
 'use strict';
 
+const release = require('./helpers/release');
+
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -12,7 +14,7 @@ const splitter = read('src/Services/DepartmentSplitter.php');
 const view = read('views/pages/report_settings.php');
 const layout = read('views/layout.php');
 
-assert.match(version, /VERSION\s*=\s*'1\.2\.59'/, 'release version must be 1.2.59');
+release.assertReleaseMetadata();
 assert.ok(index.includes("array_replace(['calculate_late_early' => true]"), 'legacy installs retain the documented enabled-by-default behavior');
 assert.ok(index.includes("$reportSettings['calculate_late_early'] = ($reportSettings['calculate_late_early'] ?? true) === true;"), 'stored option must be normalized as a strict JSON boolean');
 assert.ok(index.includes("'calculate_late_early' => ($reportSettings['calculate_late_early'] ?? false) === true,"), 'both report flows must pass the explicit boolean state');
@@ -26,5 +28,5 @@ assert.ok(splitter.includes("'calculate_late_early' => $presentation['calculate_
 assert.ok(splitter.includes("$calculateLateEarly = ($presentation['calculate_late_early'] ?? false) === true;"), 'builder must use strict boolean false by default');
 assert.ok(splitter.includes('if ($calculateLateEarly) {') && splitter.includes('if ($calculateLateEarly && isset($attendanceRows[$oldRow]))'), 'calculation and output writes must both be guarded');
 assert.ok(splitter.includes('no se ejecuta el calculador ni se reescriben valores/estilos'), 'disabled mode must preserve source cells and styles');
-assert.ok(layout.includes('assets/app.css?v=1.2.59'), 'layout cache-busting must match the release');
+assert.ok(layout.includes(release.assetCacheKey('app.css')), 'layout cache-busting must match the release');
 console.log('report-punctuality-toggle-smoke: OK');

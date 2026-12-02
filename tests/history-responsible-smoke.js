@@ -1,4 +1,6 @@
 'use strict';
+
+const release = require('./helpers/release');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -10,8 +12,8 @@ const index = read('index.php');
 const version = read('src/Core/Version.php');
 
 const responsibleButton = history.indexOf('Enviar a responsable');
-const excelButton = history.indexOf("Html::icon('excel') ?> Excel");
-assert.ok(responsibleButton >= 0 && excelButton > responsibleButton, 'responsible send action must appear before Excel');
+const reportDownloadButton = history.indexOf('Html::icon($reportIcon)');
+assert.ok(responsibleButton >= 0 && reportDownloadButton > responsibleButton, 'responsible send action must appear before the report download action');
 assert.match(history, /Auth::isAdmin\(\) && \$responsibleValid && \$departmentEnabled && !\$needsConfiguration/, 'button must only render for an administrator with a valid configured responsible on an enabled department');
 assert.ok(history.includes('name="action" value="resend_department_responsible"'), 'responsible-only action must post its dedicated action name');
 assert.ok(history.includes('data-confirm-title="Enviar a responsable"'), 'responsible-only action must explain the recipient scope before sending');
@@ -24,5 +26,5 @@ const deliverySelection = index.slice(index.indexOf('$recipients = $responsibleO
 assert.ok(deliverySelection.includes('? ($responsibleEmail !== \'\' ? [$responsibleEmail] : [])'), 'responsible-only mode must not include the remaining configured recipients');
 assert.ok(index.includes("$selectedFile['responsible_email'] = $departmentId > 0 ? $departments->responsibleEmail($departmentId) : ''") || index.includes("'responsible_email'"), 'history view must receive responsible email separately from the whole recipient list');
 assert.ok(/\$reports->updateDelivery\(\s*\$fileId,/.test(index) && index.includes("$responsibleOnly ? 'responsible' : 'department'"), 'delivery must record the appropriate channel without mixing status counters');
-assert.ok(version.includes("VERSION = '1.2.59'"), 'application version must be bumped');
+release.assertReleaseMetadata();
 console.log('OK: botón de responsable antes de Excel, alcance de destinatario único, autorización administrativa y auditoría.');

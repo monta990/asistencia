@@ -1,4 +1,6 @@
 'use strict';
+
+const release = require('./helpers/release');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -11,10 +13,8 @@ const repository = read('src/Repositories/ReportRepository.php');
 const resolver = read('src/Services/DeliveryStatusResolver.php');
 const migration = read('database/migrations/007_delivery_channels_and_revisions.php');
 const currentOutputsMigration = read('database/migrations/008_current_report_outputs.php');
-const version = read('src/Core/Version.php');
 
-assert.match(version, /VERSION = '1\.2\.59'/, 'application release must increment');
-assert.match(version, /SCHEMA_TARGET = 9/, 'schema target must include mail channel/revision migration');
+release.assertReleaseMetadata();
 assert.ok(index.includes("header('Cache-Control: no-store')"), 'history HTML must not be cached by browsers or proxies');
 assert.ok(index.includes('$departments->deliveryConfigurationByDepartmentIds($selectedDepartmentIds)'), 'each history request must capture current active recipients and responsible emails from SQLite in one query');
 assert.ok(index.includes('DeliveryStatusResolver::resolve('), 'history status must be recomputed from live configuration and actual events');

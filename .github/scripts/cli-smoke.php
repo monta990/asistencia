@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 use ZkTimeNet\Core\Config;
 use ZkTimeNet\Core\MigrationManager;
+use ZkTimeNet\Core\Version;
 
 $root = dirname(__DIR__, 2);
 require $root . '/vendor/autoload.php';
@@ -32,7 +33,11 @@ try {
     $pdo = new PDO('sqlite:' . Config::get('database'), null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
     $migrations = new MigrationManager($pdo, $root . '/database/migrations');
     $result = $migrations->migrate();
-    $assert($migrations->currentVersion() === 6 && count($result['applied']) === 6, 'fresh database must apply migrations 001-006');
+    $assert($migrations->currentVersion() === Version::SCHEMA_TARGET && count($result['applied']) === Version::SCHEMA_TARGET, 'fresh database must apply all numbered migrations');
+    $pdfSecurityRaw = $pdo->query("SELECT setting_value FROM settings WHERE setting_key = 'pdf_security'")->fetchColumn();
+    $pdfSecurity = is_string($pdfSecurityRaw) ? json_decode($pdfSecurityRaw, true) : null;
+    $assert(is_array($pdfSecurity) && ($pdfSecurity['allow_copying'] ?? false) === true, 'migration 010 must seed PDF copying enabled by default');
+    $assert(($pdfSecurity['allow_accessibility'] ?? false) === true, 'migration 010 must seed accessibility extraction enabled by default');
     $historicalRunId = bin2hex(random_bytes(16));
     $runInsert = $pdo->prepare('INSERT INTO report_runs (id, original_filename, archive_name, archive_path, week, iso_year, start_date, end_date, status, created_by, created_at) VALUES (:id, :original, :archive_name, :archive_path, :week, :year, :start, :end, :status, NULL, :created)');
     $runInsert->execute([
@@ -61,9 +66,9 @@ try {
     $help = $run('help');
     $assert($help['code'] === 0 && str_contains($help['output'], 'php bin/zknet db:status'), 'help lists CLI commands');
     $version = $run('version');
-    $assert($version['code'] === 0 && str_contains($version['output'], 'Aplicación 1.2.31') && str_contains($version['output'], 'esquema 6/6'), 'version reports app/schema');
+    $assert($version['code'] === 0 && str_contains($version['output'], 'Aplicación ' . Version::VERSION) && str_contains($version['output'], 'esquema ' . Version::SCHEMA_TARGET . '/' . Version::SCHEMA_TARGET), 'version reports app/schema');
     $status = $run('db:status'); $json = json_decode($status['output'], true);
-    $assert($status['code'] === 0 && is_array($json) && ($json['current'] ?? null) === 6 && ($json['target'] ?? null) === 6 && ($json['pending'] ?? null) === [] && ($json['drift'] ?? null) === [], 'db:status returns clean schema JSON');
+    $assert($status['code'] === 0 && is_array($json) && ($json['current'] ?? null) === Version::SCHEMA_TARGET && ($json['target'] ?? null) === Version::SCHEMA_TARGET && ($json['pending'] ?? null) === [] && ($json['drift'] ?? null) === [], 'db:status returns clean schema JSON');
     $migrate = $run('db:migrate');
     $assert($migrate['code'] === 0 && str_contains($migrate['output'], 'Migraciones aplicadas: ninguna'), 'db:migrate is idempotent');
     $cleanup = $run('cleanup');

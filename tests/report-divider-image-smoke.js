@@ -1,3 +1,4 @@
+const release = require('./helpers/release');
 const fs = require('node:fs');
 const path = require('node:path');
 const splitter = fs.readFileSync(path.join(__dirname, '..', 'src/Services/DepartmentSplitter.php'), 'utf8');
@@ -13,8 +14,8 @@ if (writerStart < 0 || writerEnd < 0 || methodStart < 0 || methodEnd < 0) {
 const writer = splitter.slice(writerStart, writerEnd);
 const helper = splitter.slice(methodStart, methodEnd);
 
-if (!version.includes("VERSION = '1.2.59'")) throw new Error('The application must bump to version 1.2.59');
-if (!layout.includes('assets/app.css?v=1.2.59')) throw new Error('The static asset cache key must match version 1.2.59');
+release.assertReleaseMetadata();
+if (!layout.includes(release.assetCacheKey('app.css'))) throw new Error('The static asset cache key must match the current application version');
 if (!writer.includes("preg_match('~^xl/drawings/drawing\\d+\\.xml$~i', $name)")) {
   throw new Error('Only DrawingML parts must be inspected while copying the workbook');
 }

@@ -1,4 +1,6 @@
 'use strict';
+
+const release = require('./helpers/release');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -8,7 +10,7 @@ const version = read('src/Core/Version.php');
 const layout = read('views/layout.php');
 const index = read('index.php');
 const view = read('views/pages/system_settings.php');
-assert(version.includes("VERSION = '1.2.59'") && version.includes('SCHEMA_TARGET = 9'), 'release must be 1.2.59 and keep schema 9');
+release.assertReleaseMetadata();
 assert(layout.includes("$nav['updates'] = ['Administración del sistema', 'configure', 'Sistema']"), 'consolidated system administration page must be in the Sistema navigation');
 assert(!layout.includes("$nav['system_settings']"), 'separate general settings navigation item must be removed');
 assert(layout.includes("$nav['report_settings'] = ['Configuración de reportes', 'report', 'Configuración']"), 'report settings must use a dedicated report icon');

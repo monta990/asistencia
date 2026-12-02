@@ -1,4 +1,6 @@
 'use strict';
+
+const release = require('./helpers/release');
 const fs = require('fs');
 const path = require('path');
 const root = path.resolve(__dirname, '..');
@@ -6,7 +8,7 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const assert = require('node:assert/strict');
 
 const version = read('src/Core/Version.php');
-assert(version.includes("VERSION = '1.2.59'") && version.includes('SCHEMA_TARGET = 9'), 'application/schema target must match RBAC release');
+release.assertReleaseMetadata();
 
 const migration = read('database/migrations/003_user_accounts_and_roles.php');
 assert(migration.includes("ADD COLUMN name TEXT NOT NULL") && migration.includes('ADD COLUMN role TEXT NOT NULL') && migration.includes('ADD COLUMN is_active'), 'migration must add account fields without replacing existing tables');

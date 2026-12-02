@@ -27,7 +27,7 @@ $assert = static function (bool $condition, string $message) use (&$assertions):
 
 try {
     session_save_path($temporary);
-    session_id('lockout_' . bin2hex(random_bytes(6)));
+    session_id('lockout-' . bin2hex(random_bytes(6)));
     session_start();
     $pdo = new PDO('sqlite:' . $temporary . DIRECTORY_SEPARATOR . 'accounts.sqlite', null, null, [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,

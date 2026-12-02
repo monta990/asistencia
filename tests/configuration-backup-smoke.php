@@ -36,6 +36,7 @@ try {
         'data_root' => $temporary,
         'database' => $database,
         'storage_private' => $temporary . DIRECTORY_SEPARATOR . 'private',
+        'storage_uploads' => $temporary . DIRECTORY_SEPARATOR . 'uploads',
         'storage_exports' => $temporary . DIRECTORY_SEPARATOR . 'exports',
         'storage_backups' => $temporary . DIRECTORY_SEPARATOR . 'backups',
     ]);

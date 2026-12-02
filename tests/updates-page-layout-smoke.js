@@ -1,4 +1,6 @@
 'use strict';
+
+const release = require('./helpers/release');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -8,7 +10,7 @@ const css = fs.readFileSync(path.join(root, 'assets/app.css'), 'utf8');
 const version = fs.readFileSync(path.join(root, 'src/Core/Version.php'), 'utf8');
 const layout = fs.readFileSync(path.join(root, 'views/layout.php'), 'utf8');
 
-assert.match(version, /VERSION\s*=\s*'1\.2\.59'/, 'application version must be 1.2.59');
+release.assertReleaseMetadata();
 assert.match(page, /GESTIÓN DEL SISTEMA[\s\S]*Administración del sistema/, 'consolidated system administration heading must remain');
 assert.ok(page.includes("require __DIR__ . '/system_settings.php'"), 'general preferences must be integrated into the system page');
 assert.match(page, /MANTENIMIENTO Y ACTUALIZACIONES[\s\S]*Estado, respaldos y recuperación/, 'maintenance section heading must remain');
@@ -23,7 +25,7 @@ assert.match(page, /name="action" value="download_config_backup"/, 'backup actio
 assert.match(page, /name="action" value="restore_config_backup"/, 'restore action must remain available');
 assert.match(page, /name="action" value="run_migrations"/, 'migration action must remain available');
 assert.match(page, /Protege el archivo ZIP[\s\S]*Restaurar una copia de seguridad/, 'confidentiality warning must precede restore');
-assert.match(layout, /assets\/app\.css\?v=1\.2\.59/, 'frontend cache must be bumped');
+assert.ok(layout.includes(release.assetCacheKey('app.css')), 'frontend cache must use the current application version');
 assert.match(css, /\.updates-grid\{grid-template-columns:minmax\(340px,\.9fr\) minmax\(0,1\.35fr\)/, 'desktop columns must prioritize the backup/path panel');
 assert.match(css, /\.timezone-status-grid>div\{[^}]*background:var\(--canvas\)/, 'timezone status cards must respect current theme');
 assert.match(css, /\.timezone-status-grid dd\{[^}]*overflow-wrap:anywhere/, 'timezone values must wrap instead of clipping');

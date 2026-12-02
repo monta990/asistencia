@@ -1,5 +1,7 @@
 'use strict';
 
+const release = require('./helpers/release');
+
 const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
@@ -15,7 +17,7 @@ const resolver = read('src/Services/RunSourceResolver.php');
 const cleanup = read('bin/zknet');
 const version = read('src/Core/Version.php');
 
-assert(version.includes("VERSION = '1.2.59'") && version.includes('SCHEMA_TARGET = 9'), 'release must be 1.2.59 and use SQLite schema 9');
+release.assertReleaseMetadata();
 assert(splitter.includes("'Reporte de asistencia'") && splitter.includes('addReportSubtitle') && splitter.includes('A3') && splitter.includes('Semana '), 'department workbook title and calculated ISO-period subtitle are missing');
 assert(splitter.includes('addReportFooter') && splitter.includes('Realizado por:') && splitter.includes('Generado:'), 'department workbook author/date footer is missing');
 assert(splitter.includes('embedBrandLogo') && splitter.includes('oneCellAnchor') && splitter.includes('160 / (int) $imageInfo[0]') && splitter.includes('zktime-logo-'), 'OOXML logo drawing support is missing');

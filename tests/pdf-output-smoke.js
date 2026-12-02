@@ -1,0 +1,26 @@
+'use strict';
+
+const release = require('./helpers/release');
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.resolve(__dirname, '..');
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+const version = read('src/Core/Version.php');
+const controller = read('index.php');
+const pdf = read('src/Services/PdfReportGenerator.php');
+const upload = read('views/pages/upload.php');
+const history = read('views/pages/history.php');
+const smtp = read('src/Services/SmtpTransport.php');
+const mailer = read('src/Services/MailerService.php');
+release.assertReleaseMetadata();
+if ((controller.match(/convertSplitResult\(/g) || []).length !== 2) throw new Error('new and historical report paths must both convert to PDF');
+if (!controller.includes("'source.xlsx'") || !controller.includes('RunSourceResolver::resolve')) throw new Error('the original XLSX must remain for regeneration');
+if (!controller.includes("'created_by' => trim((string) ($currentUser['name'] ?? $currentUser['username'] ?? ''))")) throw new Error('PDF author must use authenticated user name');
+if (!pdf.includes('Página ') || !pdf.includes('$totalPages')) throw new Error('PDF footer must show page number and total pages');
+if (!pdf.includes('HELVETICA_WIDTHS') || !pdf.includes('windows1252Bytes') || !pdf.includes('drawEmployeeName')) throw new Error('PDF text must use Helvetica metrics and preserve Spanish names');
+if (!pdf.includes("['instrucciones:', 'realizado por:']") || pdf.includes('$rowNumber >= 91')) throw new Error('PDF footer must be found by labels, not fixed row number');
+if (!pdf.includes('/Filter /Standard /V 5 /Length 256 /R 5')) throw new Error('PDF AES-256 protection must remain enabled');
+if (!upload.includes('accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"')) throw new Error('XLSX must remain the only accepted input');
+if (!smtp.includes("'pdf' => 'application/pdf'") || !mailer.includes('sendDepartment(')) throw new Error('PDF must be deliverable through existing SMTP path');
+if (!history.includes("$fileExtension = strtolower(pathinfo") || !history.includes("$fileExtension === 'pdf'") || !history.includes("$reportTypeLabel = $isPdfOutput ? 'PDF' : 'Excel'") || !history.includes("Html::icon($reportIcon)")) throw new Error('history must identify PDF outputs and retain legacy Excel labels');
+console.log('pdf-output-smoke: OK');

@@ -4,6 +4,7 @@ declare(strict_types=1);
 use ZkTimeNet\Core\Config;
 use ZkTimeNet\Core\MigrationManager;
 use ZkTimeNet\Core\SecretVault;
+use ZkTimeNet\Core\Version;
 use ZkTimeNet\Repositories\DepartmentRepository;
 use ZkTimeNet\Repositories\ReportRepository;
 use ZkTimeNet\Repositories\UserRepository;
@@ -54,8 +55,8 @@ try {
     $pdo->exec('PRAGMA foreign_keys = ON');
     $migrator = new MigrationManager($pdo, $root . '/database/migrations');
     $firstMigration = $migrator->migrate();
-    $assert($migrator->currentVersion() === 9, 'las migraciones establecen el esquema 9');
-    $assert($firstMigration['applied'] === [1, 2, 3, 4, 5, 6, 7, 8, 9], 'las migraciones 001 a 009 se aplican en orden');
+    $assert($migrator->currentVersion() === Version::SCHEMA_TARGET, 'las migraciones establecen el esquema objetivo declarado por Version');
+    $assert($firstMigration['applied'] === range(1, Version::SCHEMA_TARGET), 'todas las migraciones numeradas se aplican en orden');
     $weekTable = $pdo->query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'report_run_weeks'")->fetchColumn();
     $assert($weekTable === 'report_run_weeks', 'la migración 009 crea el índice relacional de semanas ISO');
     $batchIndex = $pdo->query("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_bulk_mail_batches_run_activity'")->fetchColumn();
@@ -200,7 +201,7 @@ try {
     $mailFileId = (int) $mailHistoryFile['id'];
     $assert((int) $mailHistoryFile['mail_attempt_count'] === 0, 'el archivo sin envíos previos muestra cero intentos');
     $deliveryRecord = $reportRepository->findDepartmentFileForDelivery($mailFileId);
-    $assert(is_array($deliveryRecord) && $deliveryRecord['original_filename'] === 'sample.xlsx', 'el repositorio recupera el archivo y contexto histórico para reenviar');
+    $assert(is_array($deliveryRecord) && $deliveryRecord['original_filename'] === $renamedSource, 'el repositorio recupera el archivo y el nombre histórico actualizado para reenviar');
     $reportRepository->updateDelivery($mailFileId, 'sent', '', ['sent' => ['test@example.com'], 'failed' => []]);
     $afterFirstSend = $reportRepository->departmentFiles($mailTestRunId)[0];
     $assert($afterFirstSend['delivery_status'] === 'sent' && (int) $afterFirstSend['mail_attempt_count'] === 1, 'el primer envío queda en el historial');
@@ -249,7 +250,7 @@ try {
     $assert($regeneratedFirst['file_path'] === 'run-one/regen/Semana44_PRUEBA_UNO.xlsx' && $regeneratedFirst['delivery_status'] === 'not_requested', 'el Excel actualizado queda activo y pendiente de nuevo envío');
     $assert((int) $regeneratedFirst['output_revision'] === 2 && (int) $regeneratedFirst['mail_attempt_count'] === 0 && (int) $regeneratedFirst['responsible_mail_attempt_count'] === 0, 'la regeneración inicia una revisión nueva sin intentos heredados');
     $preservedEvents = $reportRepository->mailEvents($mailTestRunId);
-    $assert(count($preservedEvents) === 3 && count(array_filter($preservedEvents, static fn (array $event): bool => (int) $event['current_output_revision'] === 1)) === 3, 'la regeneración conserva la auditoría anterior e identifica su revisión');
+    $assert(count($preservedEvents) === 3 && count(array_filter($preservedEvents, static fn (array $event): bool => (int) $event['output_revision'] === 1 && (int) $event['current_output_revision'] === 2)) === 3, 'la regeneración conserva la revisión histórica del envío y la contrasta con la revisión vigente');
     $assert(is_array($regeneratedRun) && $regeneratedRun['archive_name'] === 'Semana44_Regenerado.zip' && (int) $regeneratedRun['departments_count'] === 2, 'la regeneración actualiza el ZIP y el resumen de la ejecución');
 
     // El comprobante masivo debe aislar los eventos del lote y cerrarse una sola vez.

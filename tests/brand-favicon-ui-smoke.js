@@ -1,4 +1,6 @@
 'use strict';
+
+const release = require('./helpers/release');
 const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
@@ -26,5 +28,5 @@ assert(layout.includes('$brandFaviconUrl') && login.includes('$brandFaviconUrl')
 assert(layout.includes('href="data:,"') && login.includes('href="data:,"'), 'unconfigured favicon must suppress implicit /favicon.ico request');
 assert(config.includes("'favicon_image' => null"), 'favicon default metadata missing');
 assert(css.includes('.branding-favicon-input') && css.includes('.branding-favicon-preview'), 'favicon controls styling missing');
-assert(version.includes("VERSION = '1.2.59'") && version.includes('SCHEMA_TARGET = 9'), 'release version or schema changed unexpectedly');
+release.assertReleaseMetadata();
 console.log('OK: carga, reemplazo, eliminación, vista previa y publicación del favicon en login/panel.');

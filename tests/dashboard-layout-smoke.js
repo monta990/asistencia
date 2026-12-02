@@ -1,4 +1,6 @@
 'use strict';
+
+const release = require('./helpers/release');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -7,7 +9,7 @@ const css = fs.readFileSync(path.join(root, 'assets/app.css'), 'utf8');
 const dashboard = fs.readFileSync(path.join(root, 'views/pages/dashboard.php'), 'utf8');
 const version = fs.readFileSync(path.join(root, 'src/Core/Version.php'), 'utf8');
 
-assert(version.includes("VERSION = '1.2.59'"), 'dashboard guidance release must bump the version');
+release.assertReleaseMetadata();
 assert(dashboard.includes('dashboard-guide-panel'), 'dashboard must render the new guidance panel');
 assert(dashboard.includes('<div class="eyebrow">VISTA GENERAL</div><h2>Resumen general</h2>'), 'dashboard heading must match the Resumen navigation item');
 assert(dashboard.includes('Consulta los indicadores, el estado de la configuración y la actividad reciente de los reportes.'), 'dashboard introduction must describe summary content');
