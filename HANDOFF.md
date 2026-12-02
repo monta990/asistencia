@@ -1,3 +1,31 @@
+# HANDOFF — ZKTimeNet Personal Framework 1.2.66
+
+## Alcance de la versión
+
+- Aplicación 1.2.66; esquema SQLite objetivo 10; migración 010.
+- XLSX permanece como único formato de entrada. Se conserva el original en almacenamiento privado para regenerar reportes históricos.
+- La salida nueva es un PDF por departamento y un ZIP con todos los PDF. Se mantiene la compatibilidad para descargar/enviar Excel de ejecuciones históricas no regeneradas.
+- Cada PDF incluye «Página N de X», metadatos de autor (usuario autenticado), creador/productor y cifrado AES-256.
+- Administración del sistema incluye una política global de permisos PDF. Copia y accesibilidad están habilitadas por defecto; edición, anotaciones, formularios y ensamblado están restringidos.
+- La contraseña opcional de apertura se cifra con AES-256-GCM mediante `SecretVault` y `private/app.key`. Nunca se muestra al administrador ni se registra en claro.
+- La política actual se aplica a reportes nuevos y regeneraciones. Las ejecuciones antiguas conservan autoría original; los PDF emitidos no cambian hasta regenerarlos.
+- No se agregan bibliotecas externas ni Office/LibreOffice. Requisitos: PHP 8.5+, PDO_SQLite, ZIP, DOM y OpenSSL.
+
+## Migración e instalación
+
+- Crear un respaldo completo antes de actualizar; conservar SQLite y `private/app.key` juntos.
+- Aplicar `010_pdf_security_settings.php` después de 001–009. La migración inserta los valores iniciales con `ON CONFLICT DO NOTHING`.
+- Tras desplegar, iniciar como administrador, aplicar migración y comprobar esquema 10/10. Revisar permisos PDF antes de producir documentos.
+- Los PDF históricos requieren regeneración desde el XLSX original para recibir la nueva política.
+
+## Validación local y límites
+
+- Paquete local 1.2.66: 58 pruebas JavaScript aprobadas; PHP sintaxis 89/89; 18 pruebas PHP aprobadas, 6 omitidas por las extensiones/runtime ausentes, 0 fallidas.
+- La validación integral de generación/regeneración sobre IIS/PHP 8.5 con PDO_SQLite, ZIP, DOM y OpenSSL debe ejecutarse en Actions/staging.
+- Las restricciones PDF dependen de lectores compatibles y no son DRM; no sustituyen una firma digital.
+
+---
+
 # HANDOFF — ZKTimeNet Personal Framework 1.2.59
 
 ## Corrección de la leyenda Tarde / Temprano en Excel departamental

@@ -1,3 +1,25 @@
+## 1.2.66 — Integración visual de permisos PDF
+
+- Se organiza Administración del sistema en dos columnas para permisos PDF, con controles a la izquierda y resumen de la política guardada a la derecha.
+- Se corrige contraste en tema oscuro, legibilidad de etiquetas y descripciones, campos de contraseña y adaptación a tableta/móvil. Se conserva el orden general de secciones.
+- No se altera la lógica de permisos ni el esquema SQLite 10 respecto a 1.2.65.
+
+## 1.2.65 — Administración de permisos PDF
+
+- Se agrega configuración administrativa para impresión, alta resolución, copia, edición, anotaciones, formularios, accesibilidad y ensamblado de páginas.
+- Copiar texto e imágenes y extracción accesible quedan habilitados por defecto. Se agrega contraseña opcional de apertura, guardada cifrada con `app.key`.
+- La política se aplica a reportes PDF nuevos y regeneraciones. Se incorpora migración 010 y esquema SQLite 10.
+
+## 1.2.64 — Paginación y nombres PDF
+
+- Cada documento muestra «Página N de X». Se corrigen métricas tipográficas, alineación y codificación de nombres con acentos y ñ.
+
+## 1.2.63 — Metadatos y seguridad PDF
+
+- Autor PDF = usuario que generó el reporte; metadatos de creador/productor ZKTimeNet y permisos de documento.
+
+---
+
 ## 1.2.59 — Generación explícita de la leyenda Tarde / Temprano en cada Excel
 
 - **Causa raíz:** la versión 1.2.58 solo conservaba una fila de leyenda si ya venía en el XLSX fuente. El `TimeCardReport(1).xlsx` usado como entrada no contiene esa fila; por tanto, aunque `calculate_late_early` estuviera activado, no había nada que conservar y los Excel departamentales salían sin la explicación de colores.

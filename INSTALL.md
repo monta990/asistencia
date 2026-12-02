@@ -1,3 +1,16 @@
+# Actualización 1.2.66 — salida PDF y permisos
+
+1. Realiza un respaldo completo del directorio de datos y de la carpeta de aplicación. Conserva SQLite junto con `private/app.key`; ambos son necesarios para recuperar contraseñas cifradas.
+2. Despliega los archivos de la versión 1.2.66 en IIS.
+3. Inicia sesión como administrador y ejecuta la migración 010 desde Administración del sistema. Verifica que el esquema quede en 10/10.
+4. Revisa Administración del sistema → Permisos y restricciones de PDF. Copiar texto e imágenes y extracción accesible están permitidos por defecto.
+5. Genera un XLSX de prueba con varios departamentos, descarga el ZIP PDF, abre varios documentos, comprueba autor, paginación, copia e impresión y prueba un envío SMTP.
+6. Para aplicar cambios de permisos a una ejecución histórica, regenera sus reportes desde Historial. Debe conservarse el XLSX original de esa ejecución.
+
+Requisitos: PHP 8.5+, PDO_SQLite, ZIP, DOM y OpenSSL. No se necesita Composer, Office ni LibreOffice.
+
+---
+
 # Instalación y actualización — ZKTimeNet Personal Framework 1.2.59
 
 ## Actualización a 1.2.59
