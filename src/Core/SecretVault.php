@@ -27,7 +27,7 @@ final class SecretVault
         $tag = '';
         $cipherText = openssl_encrypt($plainText, 'aes-256-gcm', self::key(), OPENSSL_RAW_DATA, $iv, $tag);
         if (!is_string($cipherText) || strlen($tag) !== 16) {
-            throw new \RuntimeException('No se pudo cifrar el secreto SMTP.');
+            throw new \RuntimeException('No se pudo cifrar el secreto almacenado.');
         }
         return base64_encode($iv . $tag . $cipherText);
     }
@@ -39,11 +39,11 @@ final class SecretVault
         }
         $raw = base64_decode($payload, true);
         if (!is_string($raw) || strlen($raw) < 29) {
-            throw new \RuntimeException('El secreto SMTP almacenado no es válido.');
+            throw new \RuntimeException('El secreto almacenado no es válido.');
         }
         $plain = openssl_decrypt(substr($raw, 28), 'aes-256-gcm', self::key(), OPENSSL_RAW_DATA, substr($raw, 0, 12), substr($raw, 12, 16));
         if (!is_string($plain)) {
-            throw new \RuntimeException('No se pudo descifrar la contraseña SMTP. Comprueba que la llave app.key no haya cambiado.');
+            throw new \RuntimeException('No se pudo descifrar el secreto. Comprueba que la llave app.key no haya cambiado.');
         }
         return $plain;
     }

@@ -58,7 +58,7 @@ final class MailerService
     /** @return array{sent:list<string>,failed:array<string,string>} */
     public function sendDepartment(array $recipients, string $attachment, array $context, string $responsibleEmail = ''): array
     {
-        // El responsable siempre recibe su propio Excel, incluso si no está en la lista del departamento.
+        // El responsable siempre recibe su propio reporte, incluso si no está en la lista del departamento.
         // Se deduplica con los destinatarios configurados; su dirección se excluye solo de Reply-To.
         if (trim($responsibleEmail) !== '') {
             $recipients[] = $responsibleEmail;

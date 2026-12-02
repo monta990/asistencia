@@ -526,3 +526,62 @@ td.actions-cell .table-actions form{display:inline-flex;align-items:center;margi
 .database-optimization-form .btn:disabled{cursor:not-allowed;opacity:.52;filter:saturate(.45)}
 .database-optimization-form>small{max-width:520px;line-height:1.45}
 @media(max-width:720px){.database-optimization-form{align-items:stretch;flex-direction:column}.database-optimization-form .btn{width:100%}}
+
+/* Administración 1.2.66: permisos PDF en una composición equilibrada y legible. */
+.pdf-security-layout{display:grid;grid-template-columns:minmax(0,1.42fr) minmax(340px,.88fr);gap:16px;align-items:stretch;width:100%;margin:0 0 2px}
+.pdf-security-panel,.pdf-security-overview{width:100%;max-width:none;min-width:0;height:100%;margin:0;padding:22px}
+.pdf-security-panel{display:flex;flex-direction:column}
+.pdf-security-panel .panel-header,.pdf-security-overview .panel-header{margin-bottom:12px}
+.pdf-security-intro,.pdf-security-overview-intro{max-width:none;margin:0 0 16px;font-size:13px;line-height:1.6}
+.pdf-security-form{display:flex;flex:1;flex-direction:column;min-width:0}
+.pdf-security-fieldset{min-width:0;margin:0 0 16px;padding:17px;border:1px solid var(--line);border-radius:10px}
+.pdf-security-fieldset legend{padding:0 8px;color:var(--ink);font-size:13px;font-weight:850}
+.pdf-security-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.pdf-security-option{min-width:0;min-height:84px;display:flex;align-items:flex-start;gap:11px;padding:13px;border:1px solid #D8E2ED;border-radius:9px;background:#F7FAFE;color:#263A50;cursor:pointer;transition:background .15s,border-color .15s,box-shadow .15s}
+.pdf-security-option:hover{border-color:#91B9DD;background:#F0F7FE}
+.pdf-security-option:has(input:checked){border-color:#85B5E2;background:#EAF4FE;box-shadow:inset 3px 0 0 #398BD1}
+.pdf-security-option:has(input:disabled){opacity:.6;cursor:not-allowed}
+.pdf-security-option input,.pdf-security-clear-password input{width:18px;height:18px;flex:0 0 18px;margin:1px 0 0;accent-color:var(--blue)}
+.pdf-security-option span{min-width:0;display:flex;flex-direction:column;gap:5px}
+.pdf-security-option strong{color:#20354C;font-size:13px;line-height:1.35;font-weight:850}
+.pdf-security-option small{color:#52677E;font-size:11.5px;line-height:1.5}
+.pdf-security-password-help{margin:0 0 13px;font-size:12px;line-height:1.55}
+.pdf-security-password-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.pdf-security-password-grid label{display:flex;min-width:0;flex-direction:column;gap:7px;color:var(--ink);font-size:12px;font-weight:800;line-height:1.4}
+.pdf-security-password-grid input{width:100%;min-height:44px;padding:10px 12px;border:1px solid #C8D5E3;border-radius:8px;background:#fff;color:#20354C;font-size:13px}
+.pdf-security-password-grid input::placeholder{color:#718399}
+.pdf-security-password-grid small{color:var(--muted);font-size:11px;font-weight:500;line-height:1.45}
+.pdf-security-password-status{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:14px}
+.pdf-security-clear-password{display:inline-flex;align-items:center;gap:8px;color:#A33340;font-size:12px;font-weight:750}
+.pdf-security-clear-password input{accent-color:var(--red)}
+.pdf-security-footer{margin-top:auto;padding-top:16px;border-top:1px solid var(--line)}
+.pdf-security-footer>.muted{font-size:12px;line-height:1.5}
+.pdf-security-footer .btn{min-height:42px;font-size:12px}
+.pdf-security-overview{display:flex;flex-direction:column;gap:0}
+.pdf-security-overview-intro{margin-bottom:13px}
+.pdf-security-summary-list{display:flex;flex-direction:column;gap:7px}
+.pdf-security-summary-item{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 11px;border:1px solid #DEE6EF;border-radius:8px;background:#F8FAFD}
+.pdf-security-summary-item>span{min-width:0;color:#344A61;font-size:12px;font-weight:700;line-height:1.4}
+.pdf-security-summary-state{flex:0 0 auto;padding:4px 9px;border-radius:20px;font-size:10px;line-height:1.2;font-weight:850}
+.pdf-security-summary-state.is-allowed{color:#126A49;background:#E3F5EC}
+.pdf-security-summary-state.is-restricted{color:#8D3540;background:#FBEAED}
+.pdf-security-open-state{display:flex;align-items:flex-start;gap:11px;margin-top:13px;padding:13px;border:1px solid var(--line);border-radius:9px;background:var(--canvas)}
+.pdf-security-open-icon{width:28px;height:28px;flex:0 0 28px;display:flex;align-items:center;justify-content:center;border-radius:8px;color:var(--blue);background:var(--blue-soft);font-size:16px;font-weight:900}
+.pdf-security-open-state>div{display:flex;min-width:0;flex-direction:column;gap:3px}
+.pdf-security-open-state strong{color:var(--ink);font-size:12px;font-weight:850}
+.pdf-security-open-state span{color:var(--muted);font-size:11px;line-height:1.5}
+.pdf-security-note{margin-top:13px;padding:13px}
+.pdf-security-note strong{font-size:12px}
+.pdf-security-note p{margin:6px 0 0;font-size:11px;line-height:1.55}
+:root[data-theme="dark"] .pdf-security-option{background:#1A2B40;color:#E6EEF7;border-color:#3A526B}
+:root[data-theme="dark"] .pdf-security-option:hover{background:#203851;border-color:#5C86AD}
+:root[data-theme="dark"] .pdf-security-option:has(input:checked){background:#23415C;border-color:#73A9D7;box-shadow:inset 3px 0 0 #64A8E7}
+:root[data-theme="dark"] .pdf-security-option strong{color:#F3F7FC}
+:root[data-theme="dark"] .pdf-security-option small{color:#C0D0E0}
+:root[data-theme="dark"] .pdf-security-summary-item{background:#192B40;border-color:#3B526B}
+:root[data-theme="dark"] .pdf-security-summary-item>span{color:#E3ECF6}
+:root[data-theme="dark"] .pdf-security-password-grid input{background:#0F1D2D;color:#F0F5FB;border-color:#435A72}
+:root[data-theme="dark"] .pdf-security-password-grid input::placeholder{color:#9FB0C3}
+:root[data-theme="dark"] .pdf-security-clear-password{color:#FF9CA5}
+@media(max-width:1180px){.pdf-security-layout{grid-template-columns:minmax(0,1fr)}.pdf-security-panel,.pdf-security-overview{height:auto}.pdf-security-overview{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:16px;align-items:start}.pdf-security-overview .panel-header,.pdf-security-overview-intro{grid-column:1/-1}.pdf-security-summary-list{grid-column:1}.pdf-security-open-state,.pdf-security-note{grid-column:2}.pdf-security-open-state{margin-top:0}.pdf-security-note{margin-top:12px}}
+@media(max-width:760px){.pdf-security-panel,.pdf-security-overview{padding:17px}.pdf-security-options,.pdf-security-password-grid{grid-template-columns:minmax(0,1fr)}.pdf-security-overview{display:flex}.pdf-security-open-state{margin-top:13px}.pdf-security-footer{align-items:stretch;flex-direction:column}.pdf-security-footer .btn{width:100%}.pdf-security-option{min-height:0}.pdf-security-summary-item{padding:9px}.pdf-security-summary-item>span{font-size:11px}}

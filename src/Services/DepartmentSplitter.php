@@ -307,7 +307,7 @@ final class DepartmentSplitter
             $zip = null;
             $source->close();
 
-            $weekList = array_keys($weeks);
+            $weekList = array_map('strval', array_keys($weeks));
             sort($weekList, SORT_NUMERIC);
             $zipName = count($weekList) === 1
                 ? 'Semana' . $weekList[0] . '_Departamentos.zip'

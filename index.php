@@ -18,6 +18,8 @@ use ZkTimeNet\Repositories\ReportRepository;
 use ZkTimeNet\Repositories\SettingsRepository;
 use ZkTimeNet\Repositories\UserRepository;
 use ZkTimeNet\Services\DepartmentSplitter;
+use ZkTimeNet\Services\PdfReportGenerator;
+use ZkTimeNet\Services\PdfSecuritySettings;
 use ZkTimeNet\Services\ConfigurationBackup;
 use ZkTimeNet\Services\DatabaseOptimizer;
 use ZkTimeNet\Services\MailerService;
@@ -154,9 +156,15 @@ if ($action === 'download_file') {
     $path = is_array($row) ? realpath((string) Config::get('storage_exports') . DIRECTORY_SEPARATOR . (string) $row['file_path']) : false;
     if (!is_array($row) || $path === false || $exports === false || !str_starts_with($path, $exports . DIRECTORY_SEPARATOR) || !is_file($path)) {
         http_response_code(404);
-        exit('El Excel de departamento no está disponible.');
+        exit('El reporte de departamento no está disponible.');
     }
-    header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    $downloadExtension = strtolower(pathinfo((string) $row['file_name'], PATHINFO_EXTENSION));
+    $downloadMime = match ($downloadExtension) {
+        'pdf' => 'application/pdf',
+        'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        default => 'application/octet-stream',
+    };
+    header('Content-Type: ' . $downloadMime);
     header('Content-Disposition: attachment; filename="' . basename((string) $row['file_name']) . '"');
     header('Content-Length: ' . (string) filesize($path));
     header('X-Content-Type-Options: nosniff');
@@ -498,7 +506,7 @@ $reports = new ReportRepository($pdo);
 $users = new UserRepository($pdo);
 $mailer = new MailerService($settings);
 
-/** Envía un Excel histórico a los destinatarios actuales y registra cada intento. */
+/** Envía un reporte histórico a los destinatarios actuales y registra cada intento. */
 $deliverDepartmentFile = static function (int $fileId, string $expectedRunId = '', string $batchId = '', bool $responsibleOnly = false) use ($reports, $departments, $mailer, $branding): array {
     if ($responsibleOnly && !Auth::isAdmin()) {
         throw new RuntimeException('Solo un administrador puede enviar el reporte directamente al responsable.');
@@ -519,8 +527,8 @@ $deliverDepartmentFile = static function (int $fileId, string $expectedRunId = '
     }
     if ((int) ($deliveryFile['department_enabled'] ?? 0) !== 1 || (int) ($deliveryFile['needs_configuration'] ?? 0) === 1) {
         $message = (int) ($deliveryFile['needs_configuration'] ?? 0) === 1
-            ? 'Pendiente de configuración; el Excel se conserva, pero no se distribuye.'
-            : 'Departamento deshabilitado; el Excel se conserva, pero no se distribuye.';
+            ? 'Pendiente de configuración; el reporte se conserva, pero no se distribuye.'
+            : 'Departamento deshabilitado; el reporte se conserva, pero no se distribuye.';
         if ($batchId !== '') {
             $reports->recordBulkSkip($fileId, (string) $deliveryFile['run_id'], $batchId, 'disabled', $message);
         } else {
@@ -570,7 +578,7 @@ $deliverDepartmentFile = static function (int $fileId, string $expectedRunId = '
         $error = 'Configura los parámetros SMTP antes de enviar correos.';
         $delivery['failed'] = array_fill_keys($recipients, $error);
     } elseif (!$pathIsSafe) {
-        $error = 'El Excel histórico no está disponible en el almacenamiento permanente.';
+        $error = 'El reporte histórico no está disponible en el almacenamiento permanente.';
         $delivery['failed'] = array_fill_keys($recipients, $error);
     } else {
         $context = [
@@ -918,7 +926,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     try {
         Csrf::verify(isset($_POST['_token']) ? (string) $_POST['_token'] : null);
         $postAction = (string) ($_POST['action'] ?? '');
-        $administratorActions = ['save_branding', 'save_mail', 'save_report_settings', 'save_system_settings', 'smtp_test', 'run_migrations', 'save_user', 'set_user_active', 'save_login_policy', 'unlock_user', 'regenerate_run_reports', 'resend_department_responsible', 'delete_run'];
+        $administratorActions = ['save_branding', 'save_mail', 'save_report_settings', 'save_system_settings', 'save_pdf_security_settings', 'smtp_test', 'run_migrations', 'save_user', 'set_user_active', 'save_login_policy', 'unlock_user', 'regenerate_run_reports', 'resend_department_responsible', 'delete_run'];
         if (in_array($postAction, $administratorActions, true) && !Auth::isAdmin()) {
             throw new RuntimeException('Tu perfil no tiene permiso para realizar esta operación.');
         }
@@ -1039,7 +1047,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                         ErrorLogger::capture(new RuntimeException('Quedaron archivos temporales por purgar después de una eliminación de ejecución.'), 'report-run-purge');
                         Html::flash('warning', 'La ejecución y sus registros de base de datos se eliminaron. Algunos archivos quedaron pendientes de limpieza en almacenamiento privado; contacta al administrador.');
                     } else {
-                        Html::flash('success', 'La semana ' . (string) $deletedRun['week'] . ' de ' . (string) $deletedRun['iso_year'] . ' se eliminó permanentemente, incluidos sus Excel, ZIP, XLSX original, historial de correos y lotes de envío. Ya puedes volver a procesarla.');
+                        Html::flash('success', 'La semana ' . (string) $deletedRun['week'] . ' de ' . (string) $deletedRun['iso_year'] . ' se eliminó permanentemente, incluidos sus PDF, ZIP, XLSX original, historial de correos y lotes de envío. Ya puedes volver a procesarla.');
                     }
                 } catch (Throwable $deleteException) {
                     RunArtifactDeletion::restore($stagedArtifacts);
@@ -1183,6 +1191,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 Html::flash('success', $timezoneSelection === TimezoneSettings::PHP_DEFAULT
                     ? 'La zona horaria se configuró para utilizar el valor activo de PHP (php.ini).'
                     : 'La zona horaria de la aplicación se actualizó a ' . $timezoneSelection . '.');
+                Html::redirect('index.php?page=updates');
+
+            case 'save_pdf_security_settings':
+                $currentPdfSecurity = $settings->get(PdfSecuritySettings::SETTING_KEY, PdfSecuritySettings::defaults());
+                $newPdfSecurity = PdfSecuritySettings::fromPost($_POST, $currentPdfSecurity);
+                $settings->set(PdfSecuritySettings::SETTING_KEY, $newPdfSecurity);
+                Html::flash('success', 'Las restricciones y permisos PDF se guardaron. Se aplicarán a los próximos reportes y a los que regeneres desde el historial.');
                 Html::redirect('index.php?page=updates');
 
             case 'save_report_settings':
@@ -1408,7 +1423,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     if (!mkdir($generationDirectory, 0700, true) && !is_dir($generationDirectory)) {
                         throw new RuntimeException('No se pudo preparar el área temporal de regeneración.');
                     }
-                    $logoForExcel = BrandLogo::resolve($branding['logo_image'] ?? null, (string) Config::get('storage_private'));
+                    $logoForReport = BrandLogo::resolve($branding['logo_image'] ?? null, (string) Config::get('storage_private'));
                     $createdAt = strtotime((string) ($run['created_at'] ?? ''));
                     $storedPresentation = [];
                     $presentationMetadataPath = realpath($runDirectory . DIRECTORY_SEPARATOR . 'presentation.json');
@@ -1431,14 +1446,24 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                         'created_by' => $storedAuthor !== '' ? substr($storedAuthor, 0, 120) : 'Usuario no disponible',
                         'generated_on' => $storedDate,
                         'calculate_late_early' => ($reportSettings['calculate_late_early'] ?? false) === true,
-                        'logo' => $logoForExcel === null ? null : [
-                            'path' => $logoForExcel['path'],
-                            'mime' => $logoForExcel['mime'],
-                            'filename' => $logoForExcel['filename'],
+                        'logo' => $logoForReport === null ? null : [
+                            'path' => $logoForReport['path'],
+                            'mime' => $logoForReport['mime'],
+                            'filename' => $logoForReport['filename'],
                         ],
                     ];
                     $splitter = new DepartmentSplitter($departments);
                     $result = $splitter->split($sourcePath, $generationDirectory, $presentation);
+                    $result = (new PdfReportGenerator())->convertSplitResult(
+                        $result,
+                        $generationDirectory,
+                        array_merge($presentation, [
+                            'company_name' => (string) ($branding['company_name'] ?? ''),
+                            'application_name' => (string) ($branding['application_name'] ?? 'Control de asistencia'),
+                            'source_filename' => (string) ($run['original_filename'] ?? ''),
+                            'pdf_security' => PdfSecuritySettings::resolveForGeneration($settings->get(PdfSecuritySettings::SETTING_KEY, PdfSecuritySettings::defaults())),
+                        ])
+                    );
                     $replacementFiles = [];
                     foreach ($result['files'] as $file) {
                         $recipients = $departments->deliveryRecipients((int) $file['department_id']);
@@ -1504,9 +1529,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                         $removePreviousOutput((string) $oldPath);
                     }
 
-                    $regenerationMessage = 'Reporte regenerado correctamente: ' . count($replacementFiles) . ' Excel y el ZIP general fueron reemplazados. Se conservó la auditoría de correos anteriores; los archivos nuevos están disponibles para descargar y reenviar.';
-                    if ($logoForExcel !== null && (int) ($result['logo_embedded_count'] ?? 0) < count($replacementFiles)) {
-                        $regenerationMessage .= ' El logotipo WebP no se pudo convertir porque falta GD; los Excel se generaron sin imagen. Carga el logo en PNG, JPG o GIF para incrustarlo.';
+                    $regenerationMessage = 'Reporte regenerado correctamente: ' . count($replacementFiles) . ' PDF y el ZIP general con PDF fueron reemplazados. Se conservó la auditoría de correos anteriores; los archivos nuevos están disponibles para descargar y reenviar.';
+                    if ($logoForReport !== null && (int) ($result['logo_embedded_count'] ?? 0) < count($replacementFiles)) {
+                        $regenerationMessage .= ' El logotipo no se pudo incorporar al PDF en este servidor; instala o habilita GD para convertir imágenes PNG, GIF o WebP, o carga un logotipo JPG.';
                     }
                     Html::flash('success', $regenerationMessage);
                     Html::redirect('index.php?page=history&run=' . rawurlencode($runId));
@@ -1580,15 +1605,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $runPersisted = false;
                 try {
                     $currentUser = Auth::user() ?? [];
-                    $logoForExcel = BrandLogo::resolve($branding['logo_image'] ?? null, (string) Config::get('storage_private'));
+                    $logoForReport = BrandLogo::resolve($branding['logo_image'] ?? null, (string) Config::get('storage_private'));
                     $presentation = [
                         'created_by' => trim((string) ($currentUser['name'] ?? $currentUser['username'] ?? '')),
                         'generated_on' => date('d/m/Y'),
                         'calculate_late_early' => ($reportSettings['calculate_late_early'] ?? false) === true,
-                        'logo' => $logoForExcel === null ? null : [
-                            'path' => $logoForExcel['path'],
-                            'mime' => $logoForExcel['mime'],
-                            'filename' => $logoForExcel['filename'],
+                        'logo' => $logoForReport === null ? null : [
+                            'path' => $logoForReport['path'],
+                            'mime' => $logoForReport['mime'],
+                            'filename' => $logoForReport['filename'],
                         ],
                     ];
                     $presentationMetadata = json_encode([
@@ -1603,6 +1628,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     @chmod($presentationMetadataPath, 0600);
                     $splitter = new DepartmentSplitter($departments);
                     $result = $splitter->split($sourcePath, $runDirectory, $presentation);
+                    $result = (new PdfReportGenerator())->convertSplitResult(
+                        $result,
+                        $runDirectory,
+                        array_merge($presentation, [
+                            'company_name' => (string) ($branding['company_name'] ?? ''),
+                            'application_name' => (string) ($branding['application_name'] ?? 'Control de asistencia'),
+                            'source_filename' => $originalName,
+                            'pdf_security' => PdfSecuritySettings::resolveForGeneration($settings->get(PdfSecuritySettings::SETTING_KEY, PdfSecuritySettings::defaults())),
+                        ])
+                    );
                     $sendEmails = false; // Los correos se envían manualmente desde el historial.
                     $fileRows = [];
                     foreach ($result['files'] as $file) {
@@ -1692,12 +1727,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                         static fn (array $file): string => (string) $file['report_label'],
                         array_filter($result['files'], static fn (array $file): bool => !empty($file['newly_discovered']))
                     )));
-                    $flashMessage = 'Reporte procesado: ' . count($fileRows) . ' archivos Excel generados. ' . ($sendEmails ? 'Se ejecutó el envío por departamento.' : 'Puedes enviar los reportes por correo desde el historial cuando lo necesites.') . ' El XLSX original se conserva de forma privada para futuras regeneraciones.';
+                    $flashMessage = 'Reporte procesado: ' . count($fileRows) . ' PDF generados, uno por departamento. ' . ($sendEmails ? 'Se ejecutó el envío por departamento.' : 'Puedes enviar los PDF por correo desde el historial cuando lo necesites.') . ' El XLSX original se conserva de forma privada para futuras regeneraciones.';
                     if ($newDepartmentNames !== []) {
                         $flashMessage .= ' Se detectaron y agregaron al catálogo como pendientes de configuración: ' . implode(', ', $newDepartmentNames) . '. No se enviarán hasta que los habilites y configures.';
                     }
-                    if ($logoForExcel !== null && (int) ($result['logo_embedded_count'] ?? 0) < count($fileRows)) {
-                        $flashMessage .= ' El logotipo WebP no se pudo convertir porque falta GD; los Excel se generaron sin imagen. Carga el logo en PNG, JPG o GIF para incrustarlo.';
+                    if ($logoForReport !== null && (int) ($result['logo_embedded_count'] ?? 0) < count($fileRows)) {
+                        $flashMessage .= ' El logotipo no se pudo incorporar al PDF en este servidor; instala o habilita GD para convertir imágenes PNG, GIF o WebP, o carga un logotipo JPG.';
                     }
                     Html::flash('success', $flashMessage);
                     Html::redirect('index.php?page=history&run=' . rawurlencode($runId));
@@ -1738,6 +1773,8 @@ $phpTimezoneName = (string) Config::get('php_timezone', 'UTC');
 $activeTimezoneName = date_default_timezone_get();
 $availableTimezones = [];
 $timezoneDatabaseVersion = '';
+$pdfSecuritySettings = PdfSecuritySettings::normalize($settings->get(PdfSecuritySettings::SETTING_KEY, PdfSecuritySettings::defaults()));
+$pdfOpenPasswordConfigured = (string) $pdfSecuritySettings['open_password_encrypted'] !== '';
 if ($page === 'updates') {
     $systemSettingsSaved = $settings->get('system', []);
     $systemSettingsSaved = is_array($systemSettingsSaved) ? $systemSettingsSaved : [];

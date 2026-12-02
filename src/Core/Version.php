@@ -7,13 +7,13 @@ use PDO;
 
 final class Version
 {
-    public const VERSION = '1.2.59';
-    public const SCHEMA_TARGET = 9;
+    public const VERSION = '1.2.66';
+    public const SCHEMA_TARGET = 10;
     public const LOCKOUT_SCHEMA = 5;
     public const USER_AUTH_SCHEMA = 3;
     public const MINIMUM_PHP = 80500;
 
-    /** Solo se requieren las extensiones imprescindibles del procesamiento XLSX, SQLite y SMTP seguro. */
+    /** Solo se requieren las extensiones del procesamiento XLSX/OOXML, SQLite y SMTP seguro; el escritor PDF está integrado y no requiere Composer. */
     public static function assertRuntime(): void
     {
         $required = ['pdo_sqlite', 'zip', 'dom', 'openssl'];

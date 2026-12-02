@@ -64,10 +64,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
   <meta name="theme-color" content="#006ECA">
   <?php if ($brandFaviconAvailable): ?><link rel="icon" href="<?= Html::escape($brandFaviconUrl) ?>" type="<?= Html::escape($brandFavicon['mime']) ?>" sizes="<?= Html::escape($brandFavicon['mime'] === 'image/x-icon' ? 'any' : ($brandFavicon['width'] . 'x' . $brandFavicon['height'])) ?>"><?php else: ?><link rel="icon" href="data:," ><?php endif; ?>
   <title>Acceso | <?= Html::escape($branding['application_name']) ?></title>
-  <script src="assets/theme.js?v=1.2.59"></script>
-  <link rel="stylesheet" href="assets/app.css?v=1.2.59">
-  <link rel="stylesheet" href="assets/theme.css?v=1.2.59">
-  <script src="assets/app.js?v=1.2.59" defer></script>
+  <script src="assets/theme.js?v=1.2.66"></script>
+  <link rel="stylesheet" href="assets/app.css?v=1.2.66">
+  <link rel="stylesheet" href="assets/theme.css?v=1.2.66">
+  <script src="assets/app.js?v=1.2.66" defer></script>
 </head>
 <body class="login-page">
   <div class="theme-control theme-control-login" aria-label="Preferencia de apariencia">
