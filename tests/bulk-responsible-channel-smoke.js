@@ -1,14 +1,15 @@
 'use strict';
+
+const release = require('./helpers/release');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+release.assertReleaseMetadata();
 const root = path.resolve(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
-const version = read('src/Core/Version.php');
 const index = read('index.php');
 const repo = read('src/Repositories/ReportRepository.php');
 const resolver = read('src/Services/DeliveryStatusResolver.php');
-assert.match(version, /VERSION\s*=\s*'1\.2\.59'/);
 assert.match(index, /responsibleRecipientResults/);
 const sharedDelivery = index.slice(index.indexOf('$deliverDepartmentFile ='), index.indexOf('/** Ejecuta una operación mientras mantiene el bloqueo exclusivo'));
 assert.equal((sharedDelivery.match(/\$mailer->sendDepartment\(/g) || []).length, 1, 'the shared history/bulk delivery path must perform one SMTP send operation per file');

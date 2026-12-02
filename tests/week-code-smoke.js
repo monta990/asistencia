@@ -1,4 +1,6 @@
 'use strict';
+
+const release = require('./helpers/release');
 const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
@@ -10,7 +12,7 @@ const history = read('views/pages/history.php');
 const dashboard = read('views/pages/dashboard.php');
 const version = read('src/Core/Version.php');
 const assert = (ok, message) => { if (!ok) throw new Error(message); };
-assert(version.includes("VERSION = '1.2.59'") && version.includes('SCHEMA_TARGET = 9'), 'release 1.2.59 keeps schema 9');
+release.assertReleaseMetadata();
 assert(repository.includes('function weekCode(string $isoYear, string $week)') && repository.includes("substr($year, -2) . $normalizedWeek"), 'YYWW must be generated with zero-padded ISO week');
 assert(repository.includes('function weekCodesFromRange(string $startDate, string $endDate)') && repository.includes('function weekPeriodLabelsFromRange(string $startDate, string $endDate)') && repository.includes("$date->format('o-W')"), 'multi-week codes and full labels must derive from ISO year/week over the full date range');
 assert(repository.includes('w.iso_year, w.week, SUBSTR(w.iso_year, 3, 2) || w.week AS week_code'), 'duplicate query must return short YYWW alongside full ISO identity');

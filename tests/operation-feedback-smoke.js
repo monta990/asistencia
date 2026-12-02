@@ -1,4 +1,6 @@
 'use strict';
+
+const release = require('./helpers/release');
 const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
@@ -29,5 +31,5 @@ assert(updates.includes('data-operation-title="Aplicando actualizaciones"') && u
 assert(mail.includes('data-operation-title="Probando conexión SMTP"'), 'SMTP test must show operation feedback');
 assert(departments.includes('data-confirm-title="Eliminar departamento"') && users.includes('data-confirm-title="Desbloquear cuenta"'), 'department and user confirmations must use the shared modal with contextual labels');
 assert(app.includes("event.key === 'Tab'") && app.includes("last.focus()"), "keyboard focus must remain inside the confirmation modal");
-assert(version.includes("VERSION = '1.2.59'"), 'release version must be bumped to 1.2.59');
+release.assertReleaseMetadata();
 console.log('Operation feedback and confirmation modal smoke: OK');

@@ -1,4 +1,6 @@
 'use strict';
+
+const release = require('./helpers/release');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -31,6 +33,6 @@ assert(installer.includes('flock($installationLock, LOCK_EX)'), 'installer must 
 assert(installer.includes('$prospectiveState = InstallationState::inspect($prospectiveDatabase)'), 'installer must reject a selected path containing an existing database before saving its path');
 assert(state.includes('PDO::ATTR_TIMEOUT'), 'installation inspection should use a bounded SQLite connection timeout');
 assert(state.includes('needs_admin_setup\' => $version < Version::USER_AUTH_SCHEMA'), 'unknown schema-0 databases must be routed to the installer safety check');
-assert(version.includes("VERSION = '1.2.59'"), 'application version must be bumped');
+release.assertReleaseMetadata();
 assert(migration.includes("Config::get('admin_password_hash'"), 'historical migration must remain unchanged and receive a runtime hash');
 console.log('OK: primera instalación, ruta de datos y contraseña administrativa');

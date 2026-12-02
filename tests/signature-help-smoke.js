@@ -1,4 +1,6 @@
 'use strict';
+
+const release = require('./helpers/release');
 const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
@@ -23,5 +25,5 @@ assert(controller.includes('SignatureImage::store') && controller.includes('sign
 assert(signature.includes('MAX_BYTES = 2_097_152') && signature.includes('image/webp'), 'Signature size and MIME validation are missing');
 assert(brandLogo.includes('brand-logo-') && brandLogo.includes('image/webp'), 'brand logo must use its own private asset service, separate from SMTP signature');
 assert(mailer.includes("'content_id' => 'zktime-signature@local'"), 'Mailer must attach a stable CID for the inline signature');
-assert(version.includes("VERSION = '1.2.59'"), 'Version must be 1.2.59');
+release.assertReleaseMetadata();
 console.log('Signature image and role-specific help smoke: OK');

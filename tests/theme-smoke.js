@@ -1,5 +1,7 @@
 'use strict';
 
+const release = require('./helpers/release');
+
 // Development-only test. Run with: node tests/theme-smoke.js
 const fs = require('fs');
 const path = require('path');
@@ -111,8 +113,8 @@ assert.strictEqual(metaAttributes.content, '#006ECA');
 
 for (const file of ['views/layout.php', 'login.php']) {
   const html = fs.readFileSync(path.join(root, file), 'utf8');
-  assert(html.includes('assets/theme.js?v=1.2.59'));
-  assert(html.includes('assets/app.js?v=1.2.59'));
+  assert(html.includes(release.assetCacheKey('theme.js')));
+  assert(html.includes(release.assetCacheKey('app.js')));
 }
 
 console.log('OK: Sistema -> Claro -> Oscuro -> Sistema; cookie en /nominas/; detección del sistema y caché versionada.');

@@ -1,4 +1,6 @@
 'use strict';
+
+const release = require('./helpers/release');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -19,5 +21,5 @@ assert.ok(!view.includes('class="count-bubble"'), 'catalog total must not be dup
 assert.match(css, /\.department-summary-item\{[^}]*font-size:14px/, 'summary labels must be readable at 14px');
 assert.match(css, /\.department-summary-item strong,\.department-summary-total strong\{[^}]*font-size:16px/, 'summary counts must match the catalog heading scale');
 assert.match(css, /\.department-summary-total\{[^}]*font-size:14px/, 'total label must use the same readable label size at 14px');
-assert.ok(version.includes("VERSION = '1.2.59'"), 'application version must be bumped');
+release.assertReleaseMetadata();
 console.log('OK: resumen legible, cifras jerarquizadas y total sin duplicación.');

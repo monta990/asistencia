@@ -1,4 +1,6 @@
 'use strict';
+
+const release = require('./helpers/release');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -8,12 +10,11 @@ const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
 const view = read('views/pages/users.php');
 const script = read('assets/app.js');
 const css = read('assets/app.css');
-const version = read('src/Core/Version.php');
 const layout = read('views/layout.php');
 
-assert.match(version, /VERSION\s*=\s*'1\.2\.59'/, 'application version must be 1.2.59');
-assert.match(layout, /assets\/app\.js\?v=1\.2\.59/, 'app.js cache key must be bumped');
-assert.match(layout, /assets\/app\.css\?v=1\.2\.59/, 'app.css cache key must be bumped');
+release.assertReleaseMetadata();
+assert.ok(layout.includes(release.assetCacheKey('app.js')), 'app.js cache key must match the current application version');
+assert.ok(layout.includes(release.assetCacheKey('app.css')), 'app.css cache key must match the current application version');
 assert.match(view, /data-user-create aria-haspopup="dialog" aria-controls="user-modal"/, 'user creation must be launched from an accessible modal trigger');
 assert.match(view, /data-user-edit aria-haspopup="dialog" aria-controls="user-modal"/, 'user editing must be launched from accessible table-row modal actions');
 assert.match(view, /id="user-modal"[^>]*aria-hidden="true"/, 'user form must live in an initially hidden modal backdrop');

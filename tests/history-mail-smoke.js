@@ -1,4 +1,6 @@
 'use strict';
+
+const release = require('./helpers/release');
 const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
@@ -24,5 +26,5 @@ assert(/\$reports->updateDelivery\(\s*\$fileId,/.test(index), 'attempt result is
 assert(index.includes("$returnUrl .= '&run=' . rawurlencode((string) $_GET['run'])"), 'errors return to the selected execution detail');
 assert(repository.includes('findDepartmentFileForDelivery'), 'repository loads historical file context');
 assert(repository.includes("e.delivery_channel = 'department'") && repository.includes("e.status IN ('sent', 'failed')"), 'repository counts real general delivery attempts separately from responsible events and skips');
-assert(version.includes("VERSION = '1.2.59'"), 'version is bumped');
+release.assertReleaseMetadata();
 console.log('OK: envío inicial, reenvío, destinatarios actuales, auditoría y estado Sin correo.');

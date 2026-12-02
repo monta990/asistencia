@@ -1,13 +1,14 @@
 'use strict';
+
+const release = require('./helpers/release');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+release.assertReleaseMetadata();
 const root = path.resolve(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
-const version = read('src/Core/Version.php');
 const splitter = read('src/Services/DepartmentSplitter.php');
 const layout = read('views/layout.php');
-assert.match(version, /VERSION\s*=\s*'1\.2\.59'/);
 assert.match(splitter, /if \(\$this->isPunctualityInstructionsRow\([\s\S]*?\) \{\s*continue;/, 'source legend row must be removed before the generated legend is inserted to avoid duplicates');
 assert.match(splitter, /str_starts_with\(\$value, 'instrucciones'\)/, 'only the instructions label may identify the legend row');
 assert.match(splitter, /tiempo tarde en rojo/);
@@ -27,5 +28,5 @@ assert.match(splitter, /renameWorkbookSheet\(\$source, \$sheetPath, \$title\)/, 
 assert.match(splitter, /addFromString\('xl\/workbook\.xml', \$renamedWorkbookXml\)/, 'the modified tab title must be written to the output package');
 assert.match(splitter, /preg_replace\('\/\[[^']+\]\/u', '_', \$baseName\)/, 'worksheet title must sanitize Excel-forbidden characters');
 assert.match(splitter, /array_slice\(\$characters\[0\] \?\? \[\], 0, 31\)/, 'Excel worksheet title must respect the 31-character limit');
-assert.ok(layout.includes('assets/app.css?v=1.2.59'));
+assert.ok(layout.includes(release.assetCacheKey('app.css')));
 console.log('report-punctuality-presentation-smoke: OK');

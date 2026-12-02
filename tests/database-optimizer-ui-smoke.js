@@ -1,4 +1,6 @@
 'use strict';
+
+const release = require('./helpers/release');
 const fs = require('fs');
 const path = require('path');
 const root = path.resolve(__dirname, '..');
@@ -10,9 +12,7 @@ const view = read('views/pages/updates.php');
 const css = read('assets/app.css');
 const html = read('src/Core/Html.php');
 
-if (!version.includes("VERSION = '1.2.59'") || !version.includes('SCHEMA_TARGET = 9')) {
-  throw new Error('Database optimization release must be 1.2.59 without a schema change');
-}
+release.assertReleaseMetadata();
 const handlerStart = index.indexOf("($_POST['action'] ?? '') === 'optimize_database'");
 const handlerEnd = index.indexOf("if ($action === 'signature_preview')", handlerStart);
 if (handlerStart < 0 || handlerEnd < 0) throw new Error('Dedicated database optimization handler is missing');
