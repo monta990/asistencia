@@ -12,7 +12,7 @@ final class TemplateRenderer
         '{{anio}}' => 'Año ISO de la semana',
         '{{fecha_inicio}}' => 'Fecha inicial del periodo (dd/mm/aaaa)',
         '{{fecha_fin}}' => 'Fecha final del periodo (dd/mm/aaaa)',
-        '{{archivo}}' => 'Nombre del Excel adjunto',
+        '{{archivo}}' => 'Nombre del archivo adjunto (PDF en las ejecuciones nuevas)',
         '{{reporte}}' => 'Nombre del archivo original',
         '{{empresa}}' => 'Nombre de la empresa',
         '{{aplicacion}}' => 'Nombre configurable de la aplicación',

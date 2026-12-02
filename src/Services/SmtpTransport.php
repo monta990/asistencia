@@ -6,15 +6,8 @@ namespace ZkTimeNet\Services;
 /** Transporte SMTP nativo para evitar dependencias externas en producción. */
 final class SmtpTransport
 {
-    public function send(
-        array $smtp,
-        string $recipient,
-        string $subject,
-        string $htmlBody,
-        string $textBody,
-        ?string $attachmentPath = null,
-        ?array $inlineImage = null
-    ): void {
+    public function send(array $smtp, string $recipient, string $subject, string $htmlBody, string $textBody, ?string $attachmentPath = null, ?array $inlineImage = null): void
+    {
         $host = trim((string) ($smtp['host'] ?? ''));
         $port = max(1, min(65535, (int) ($smtp['port'] ?? 587)));
         $timeout = max(5, min(60, (int) ($smtp['timeout'] ?? 20)));
@@ -49,12 +42,7 @@ final class SmtpTransport
         }
 
         $remote = ($encryption === 'ssl' ? 'ssl://' : 'tcp://') . $host . ':' . $port;
-        $context = stream_context_create(['ssl' => [
-            'verify_peer' => true,
-            'verify_peer_name' => true,
-            'peer_name' => $host,
-            'SNI_enabled' => true,
-        ]]);
+        $context = stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'peer_name' => $host, 'SNI_enabled' => true]]);
         $errorCode = 0;
         $errorMessage = '';
         $socket = @stream_socket_client($remote, $errorCode, $errorMessage, $timeout, STREAM_CLIENT_CONNECT, $context);
@@ -87,10 +75,7 @@ final class SmtpTransport
             $this->command($socket, 'RCPT TO:<' . $recipient . '>', [250, 251]);
             $this->command($socket, 'DATA', [354]);
             $message = $this->buildMessage($fromEmail, $fromName, $recipient, $replyTo, $subject, $htmlBody, $textBody, $attachmentPath, $host, $inlineImage);
-            // Normalizar en una sola pasada: str_replace secuencial sobre CRLF
-            // convierte cada salto en CRCRLF/CRLFCRLF y rompe los encabezados MIME.
             $message = $this->normalizeLineEndings($message);
-            // SMTP DATA requiere duplicar puntos al inicio de cada línea.
             $message = preg_replace('/(?m)^\./', '..', $message) ?? $message;
             $this->write($socket, rtrim($message, "\r\n") . "\r\n.\r\n");
             $this->expect($socket, [250]);
@@ -109,26 +94,19 @@ final class SmtpTransport
         $toHeader = $this->formatAddress($to, '');
         $domain = preg_replace('/[^A-Za-z0-9.-]/', '', $host) ?: 'localhost';
         $headers = [
-            'Date: ' . date(DATE_RFC2822),
-            'From: ' . $fromHeader,
-            'To: ' . $toHeader,
+            'Date: ' . date(DATE_RFC2822), 'From: ' . $fromHeader, 'To: ' . $toHeader,
             'Subject: ' . $this->encodeHeader($subject),
             'Message-ID: <' . bin2hex(random_bytes(12)) . '@' . $domain . '>',
-            'MIME-Version: 1.0',
-            'X-Mailer: ZKTimeNet Personal Framework',
+            'MIME-Version: 1.0', 'X-Mailer: ZKTimeNet Personal Framework',
             'Content-Type: multipart/mixed; boundary="' . $mixed . '"',
         ];
         if ($replyTo !== []) {
             $replyAddresses = array_map(static fn (string $email): string => '<' . $email . '>', $replyTo);
             $headers[] = 'Reply-To: ' . implode(",\r\n ", $replyAddresses);
         }
-        $body = implode("\r\n", $headers) . "\r\n\r\n";
-        $body .= '--' . $mixed . "\r\n";
+        $body = implode("\r\n", $headers) . "\r\n\r\n" . '--' . $mixed . "\r\n";
         if ($inlineImage !== null) {
-            // multipart/related mantiene la imagen CID asociada al HTML y no la muestra
-            // como un adjunto normal; multipart/mixed contiene además el XLSX descargable.
-            $body .= 'Content-Type: multipart/related; boundary="' . $related . '"' . "\r\n\r\n";
-            $body .= '--' . $related . "\r\n";
+            $body .= 'Content-Type: multipart/related; boundary="' . $related . '"' . "\r\n\r\n" . '--' . $related . "\r\n";
         }
         $body .= 'Content-Type: multipart/alternative; boundary="' . $alternative . '"' . "\r\n\r\n";
         $body .= '--' . $alternative . "\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n";
@@ -138,8 +116,7 @@ final class SmtpTransport
         $body .= '--' . $alternative . "--\r\n";
 
         if ($inlineImage !== null) {
-            $imagePath = (string) $inlineImage['path'];
-            $imageContents = file_get_contents($imagePath);
+            $imageContents = file_get_contents((string) $inlineImage['path']);
             if (!is_string($imageContents)) {
                 throw new \RuntimeException('No se pudo leer la imagen de firma.');
             }
@@ -149,9 +126,8 @@ final class SmtpTransport
             $contentId = preg_replace('/[^A-Za-z0-9._@-]/', '', (string) ($inlineImage['content_id'] ?? 'zktime-signature@local')) ?: 'zktime-signature@local';
             $body .= '--' . $related . "\r\n";
             $body .= 'Content-Type: ' . $imageMime . '; name="' . $asciiImageName . '"' . "\r\n";
-            $body .= "Content-Transfer-Encoding: base64\r\n";
-            $body .= 'Content-ID: <' . $contentId . ">\r\n";
-            $body .= 'Content-Disposition: inline; filename="' . $asciiImageName . '"' . "\r\n\r\n";
+            $body .= "Content-Transfer-Encoding: base64\r\n" . 'Content-ID: <' . $contentId . ">\r\n";
+            $body .= 'Content-Disposition: inline; filename="' . $asciiImageName . "\"\r\n\r\n";
             $body .= chunk_split(base64_encode($imageContents), 76, "\r\n");
             $body .= '--' . $related . "--\r\n";
         }
@@ -160,11 +136,17 @@ final class SmtpTransport
             $fileName = basename($attachment);
             $fileContents = file_get_contents($attachment);
             if (!is_string($fileContents)) {
-                throw new \RuntimeException('No se pudo leer el Excel para adjuntarlo.');
+                throw new \RuntimeException('No se pudo leer el reporte para adjuntarlo.');
             }
-            $asciiName = preg_replace('/[^A-Za-z0-9._-]/', '_', $fileName) ?: 'reporte.xlsx';
+            $asciiName = preg_replace('/[^A-Za-z0-9._-]/', '_', $fileName) ?: 'reporte';
+            $extension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+            $attachmentMime = match ($extension) {
+                'pdf' => 'application/pdf',
+                'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                default => 'application/octet-stream',
+            };
             $body .= '--' . $mixed . "\r\n";
-            $body .= "Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet; name=\"{$asciiName}\"\r\n";
+            $body .= 'Content-Type: ' . $attachmentMime . '; name="' . $asciiName . '"' . "\r\n";
             $body .= "Content-Transfer-Encoding: base64\r\n";
             $body .= 'Content-Disposition: attachment; filename="' . $asciiName . '"; filename*=UTF-8\'\'' . rawurlencode($fileName) . "\r\n\r\n";
             $body .= chunk_split(base64_encode($fileContents), 76, "\r\n");
@@ -173,10 +155,6 @@ final class SmtpTransport
         return $body;
     }
 
-    /**
-     * Canonicaliza saltos LF, CRLF y CR a CRLF en una sola pasada.
-     * El bloque de encabezados debe conservar una sola línea vacía antes del MIME body.
-     */
     private function normalizeLineEndings(string $message): string
     {
         $normalized = preg_replace('/\r\n|\r|\n/', "\r\n", $message);
@@ -186,7 +164,6 @@ final class SmtpTransport
         return $normalized;
     }
 
-    /** @return list<string> */
     private function normalizeReplyTo(mixed $input): array
     {
         if (is_string($input)) {
@@ -196,60 +173,38 @@ final class SmtpTransport
         } else {
             $items = [];
         }
-
         $emails = [];
         foreach ($items as $item) {
-            if (!is_string($item) && !is_numeric($item)) {
-                continue;
-            }
+            if (!is_string($item) && !is_numeric($item)) continue;
             $email = strtolower(trim((string) $item));
-            if ($email === '') {
-                continue;
-            }
-            if (str_contains($email, "\r") || str_contains($email, "\n")
-                || strlen($email) > 254 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            if ($email === '') continue;
+            if (str_contains($email, "\r") || str_contains($email, "\n") || strlen($email) > 254 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
                 throw new \InvalidArgumentException('La lista Responder a contiene una dirección no válida.');
             }
             $emails[$email] = $email;
-            if (count($emails) > 50) {
-                throw new \InvalidArgumentException('Responder a admite un máximo de 50 direcciones.');
-            }
+            if (count($emails) > 50) throw new \InvalidArgumentException('Responder a admite un máximo de 50 direcciones.');
         }
         return array_values($emails);
     }
 
     private function formatAddress(string $email, string $name): string
     {
-        if ($name === '') {
-            return '<' . $email . '>';
-        }
-        if (str_contains($name, "\r") || str_contains($name, "\n")) {
-            throw new \InvalidArgumentException('El nombre del remitente contiene caracteres no permitidos.');
-        }
+        if ($name === '') return '<' . $email . '>';
+        if (str_contains($name, "\r") || str_contains($name, "\n")) throw new \InvalidArgumentException('El nombre del remitente contiene caracteres no permitidos.');
         return $this->encodeHeader($name) . ' <' . $email . '>';
     }
 
     private function encodeHeader(string $value): string
     {
-        if (preg_match('/^[\x20-\x7E]*$/', $value) === 1) {
-            return $value;
-        }
+        if (preg_match('/^[\x20-\x7E]*$/', $value) === 1) return $value;
         $characters = preg_split('//u', $value, -1, PREG_SPLIT_NO_EMPTY);
-        if (!is_array($characters)) {
-            throw new \RuntimeException('No se pudo codificar un encabezado UTF-8.');
-        }
-        $chunks = [];
-        $buffer = '';
+        if (!is_array($characters)) throw new \RuntimeException('No se pudo codificar un encabezado UTF-8.');
+        $chunks = []; $buffer = '';
         foreach ($characters as $character) {
-            if ($buffer !== '' && strlen($buffer . $character) > 42) {
-                $chunks[] = '=?UTF-8?B?' . base64_encode($buffer) . '?=';
-                $buffer = '';
-            }
+            if ($buffer !== '' && strlen($buffer . $character) > 42) { $chunks[] = '=?UTF-8?B?' . base64_encode($buffer) . '?='; $buffer = ''; }
             $buffer .= $character;
         }
-        if ($buffer !== '') {
-            $chunks[] = '=?UTF-8?B?' . base64_encode($buffer) . '?=';
-        }
+        if ($buffer !== '') $chunks[] = '=?UTF-8?B?' . base64_encode($buffer) . '?=';
         return implode("\r\n ", $chunks);
     }
 
@@ -269,27 +224,19 @@ final class SmtpTransport
                 throw new \RuntimeException(!empty($meta['timed_out']) ? 'Tiempo de espera agotado durante la comunicación SMTP.' : 'El servidor cerró la conexión SMTP inesperadamente.');
             }
             $response .= $line;
-            if (strlen($line) < 4 || $line[3] !== '-') {
-                break;
-            }
+            if (strlen($line) < 4 || $line[3] !== '-') break;
         } while (strlen($response) < 65536);
-
         $code = (int) substr($response, 0, 3);
-        if (!in_array($code, $expected, true)) {
-            throw new \RuntimeException('El servidor SMTP respondió ' . $code . ': ' . $this->safeError(trim($response)));
-        }
+        if (!in_array($code, $expected, true)) throw new \RuntimeException('El servidor SMTP respondió ' . $code . ': ' . $this->safeError(trim($response)));
         return $response;
     }
 
     private function write($socket, string $data): void
     {
-        $length = strlen($data);
-        $written = 0;
+        $length = strlen($data); $written = 0;
         while ($written < $length) {
             $count = fwrite($socket, substr($data, $written));
-            if (!is_int($count) || $count < 1) {
-                throw new \RuntimeException('Se interrumpió la escritura hacia el servidor SMTP.');
-            }
+            if (!is_int($count) || $count < 1) throw new \RuntimeException('Se interrumpió la escritura hacia el servidor SMTP.');
             $written += $count;
         }
     }
